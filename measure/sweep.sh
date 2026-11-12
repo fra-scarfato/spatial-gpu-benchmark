@@ -123,12 +123,21 @@ MIN_DUR="${MIN_DUR:-30}"        # ...AND at least T seconds. Both can be set fro
 GPU_DEVFREQ=/sys/class/devfreq/17000000.gpu
 
 # Reference median for the sentinel: a fixed 500-inference MobileNet run on the
-# whole GPU, clocks locked, board idle (measured 2026-09-17). If the sentinel
+# whole GPU, clocks locked at the maximum, board idle (measured 2026-09-17). If the sentinel
 # drifts further than SENTINEL_TOL from this, something is stealing the GPU and
 # the sweep stops. Re-measure it and pass --sentinel-ref if the board changes.
 SENTINEL_REF_MS=0.535
 SENTINEL_TOL=0.15
 SENTINEL_INF=500
+# The sentinel slows as the GPU clock drops, so a block locked at a lower clock (GPU_FREQ) needs its
+# own reference, or the guard reads the slower clock as a busy GPU. 816 MHz: measured idle on
+# 2026-11-11 (0.756-0.760 ms, no other GPU process, load 0). 612 MHz: estimated from the two measured
+# clocks by t = a + b/f (0.96 ms; pure clock scaling gives 1.01, also within the tolerance).
+# --sentinel-ref still overrides both.
+case "${GPU_FREQ:-}" in
+    816000000) SENTINEL_REF_MS=0.757 ;;
+    612000000) SENTINEL_REF_MS=0.96 ;;
+esac
 
 # MPS. The pipe directory is the isolation boundary: a client joins a server
 # only if it was told about the same directory, so a private one keeps this
