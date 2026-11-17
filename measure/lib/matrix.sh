@@ -958,3 +958,47 @@ for pr in sync:0:0 stag:0.3333:0.6667; do
         add "periodic-844_${pn}-nomps-$ps" "pair|off|||$pc|"
     done
 done
+
+# Completing the periodic and clock tables (the user, 2026-11-17).
+#   periodic-alone8, periodic-alone4  each development network alone on 8 and on 4 SMs with periodic
+#                     requests: its light-load p99 on the partition it gets, the base a prediction (and a
+#                     budget) would need there; periodic-alone16 has only the whole GPU
+#   periodic-clock    the no-MPS arm of periodic-freq at the three clocks, and 8+8 at the maximum clock
+#                     again as the same-session reference of the energy. Not "periodic-freq-...": --exp
+#                     matches by prefix, and periodic-freq's own commands would pick it up
+#   energy-clock      the back-to-back counterpart of periodic-freq: the same two pairs, each network
+#                     completing 10000 inferences, on 8+8, MPS default and no MPS, and each network alone
+#                     on the whole GPU (one after the other), at the three clocks. Run like energy-tenants
+#                     (POWER=1 MIN_INF=10000 MIN_DUR=0 RUN_TIMEOUT=1200), with GPU_FREQ
+#   periodic-4444     the four networks together, sync and stag (the i-th of four at i/4 of a tick), on
+#                     4+4+4+4 (static), MPS default and no MPS
+for pt in $DEV; do
+    add "periodic-alone8_${pt}" "solo|static|||$(per_cmd "$pt" 0)||50"
+    add "periodic-alone4_${pt}" "solo|static|||$(per_cmd "$pt" 0)||25"
+done
+for pp in resnet:inception mobilenet:retinanet; do
+    pa=${pp%%:*} pb=${pp#*:}
+    add "periodic-clock_${pa}+${pb}-static-f1300" "pair|static|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" 0)|50"
+    for pf in 1300 816 612; do
+        add "periodic-clock_${pa}+${pb}-nomps-f$pf" "pair|off|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" 0)|"
+    done
+done
+for pf in 1300 816 612; do
+    for pt in $DEV; do
+        add "energy-clock_${pt}-alone16-f$pf" "solo|static|||$(et_cmd "$pt")||100:"
+    done
+    for pp in resnet:inception mobilenet:retinanet; do
+        pa=${pp%%:*} pb=${pp#*:}
+        add "energy-clock_${pa}+${pb}-static-f$pf" "pair|static|||$(et_cmd "$pa")|$(et_cmd "$pb")|50"
+        add "energy-clock_${pa}+${pb}-mpsdefault-f$pf" "pair|on|||$(et_cmd "$pa")|$(et_cmd "$pb")|"
+        add "energy-clock_${pa}+${pb}-nomps-f$pf" "pair|off|||$(et_cmd "$pa")|$(et_cmd "$pb")|"
+    done
+done
+pn="${et_dev[0]}+${et_dev[1]}+${et_dev[2]}+${et_dev[3]}"
+for pr in sync:0:0:0 stag:0.25:0.5:0.75; do
+    ps=${pr%%:*} po=${pr#*:}; po1=${po%%:*} po=${po#*:}; po2=${po%%:*} po3=${po#*:}
+    pc="$(per_cmd "${et_dev[0]}" 0)|$(per_cmd "${et_dev[1]}" "$po1");$(per_cmd "${et_dev[2]}" "$po2");$(per_cmd "${et_dev[3]}" "$po3")"
+    add "periodic-4444_${pn}-static-$ps" "pair|static|||$pc|25:25:25:25"
+    add "periodic-4444_${pn}-mpsdefault-$ps" "pair|on|||$pc|"
+    add "periodic-4444_${pn}-nomps-$ps" "pair|off|||$pc|"
+done
