@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """catalog.py - what an admission controller knows about the networks, exported for the simulator.
 
-    python3 analysis/catalog.py [outdir]    write the four catalog-*.csv (default bench/aggregate)
+    python3 analysis/catalog.py [outdir]    write the five catalog-*.csv (default bench/aggregate)
     python3 analysis/catalog.py selftest
 
 The admission-controller simulator lives in its own repository and reads only these files. The line
-between measuring and fitting (this repository) and deciding (the simulator) is four CSVs, whose sha256
+between measuring and fitting (this repository) and deciding (the simulator) is five CSVs, whose sha256
 the simulator records with this repository's commit. Nothing is fitted here: every number is a model's
 input or output, or a measurement, already in this repository, read through the functions that made
 the thesis tables.
@@ -23,6 +23,9 @@ the thesis tables.
                          corrections, the constant baseline's slowdown, the energy model's B and u
   catalog-measured.csv   every tenant of every measured configuration with its p99 (ms): the ground
                          truth the simulator scores its decisions against
+  catalog-periodic.csv   every tenant of every periodic configuration at every load level: medians
+                         over the runs of its p99 response, GPU time and wait, and how many runs
+                         reached the level (a network that falls behind stops before the last levels)
 
 Sources. Per size: the geometry campaign's alone rows at 4-12 SMs (geometry.ALONE), the final check's
 at 2 and 14 (geometry.CHECK_ALONE), energy-alone-16 on 16. L is scaled within its own session
@@ -141,6 +144,44 @@ def measured(data):
     return rows
 
 
+# The periodic families whose tenants have fixed sizes: alone on a partition, or together (a static layout
+# puts the first-named network on the largest partition, as matrix.sh does; MPS default and no MPS give
+# every tenant the whole GPU). periodic-freq and periodic-clock change the clock, so they stay out.
+PERIODIC_ALONE = {"periodic-alone16": 16, "periodic-alone8": 8, "periodic-alone4": 4}
+PERIODIC_TOGETHER = ("periodic-88", "periodic-844", "periodic-4444")
+STATIC_SIZES = {2: (8, 8), 3: (8, 4, 4), 4: (4, 4, 4, 4)}
+
+
+def periodic():
+    """One row per family, configuration, level and tenant of the periodic families measured so far
+    (periodic.py's CSVs). mode: static (partitions), mpsdefault or nomps; release: sync, stag, or "-"
+    alone. every: the network gets a frame every that many ticks; RetinaNet every third, as matrix.sh's
+    per_cmd releases it (ponytail: a copy of that rule; read it from the CSV if it ever varies)."""
+    rows = []
+    for fam in tuple(PERIODIC_ALONE) + PERIODIC_TOGETHER:
+        path = os.path.join(C.AGG, "periodic-%s.csv" % fam)
+        if not os.path.exists(path):
+            continue          # not measured yet
+        by, runs = {}, {}
+        for r in csv.DictReader(open(path)):
+            by.setdefault((r["config"], float(r["level_hz"]), r["network"]), []).append(r)
+            runs.setdefault(r["config"], set()).add(r["run"])
+        for (cfg, hz, net), rs in sorted(by.items()):
+            nets = cfg.split("-")[0].split("+")
+            if fam in PERIODIC_ALONE:
+                mode, release, sizes = "static", "-", [PERIODIC_ALONE[fam]]
+            else:
+                mode, release = cfg.split("-")[1:3]
+                sizes = STATIC_SIZES[len(nets)] if mode == "static" else [16] * len(nets)
+            med = lambda k: st.median(float(r[k]) for r in rs)
+            rows.append(dict(family=fam, mode=mode, release=release, config=key(list(zip(nets, sizes))),
+                             rate_hz=hz, net=net, sms=sizes[nets.index(net)],
+                             every=3 if net == "retinanet" else 1, runs=len(runs[cfg]), reached=len(rs),
+                             resp_p99_ms=med("resp_p99_ms"), gpu_p99_ms=med("gpu_p99_ms"),
+                             wait_p99_ms=med("wait_p99_ms")))
+    return rows
+
+
 def write(path, rows):
     """rows to a CSV, floats to 7 significant digits: more than any input is known to."""
     with open(path, "w", newline="") as f:
@@ -153,13 +194,16 @@ def write(path, rows):
 def main(outdir):
     data, by = A.load(P.BENCH), G.power_rows()
     for name, rows in (("networks", networks(data, by)), ("pairs88", pairs88(data)),
-                       ("constants", constants(data, by)), ("measured", measured(data))):
+                       ("constants", constants(data, by)), ("measured", measured(data)),
+                       ("periodic", periodic())):
         write(os.path.join(outdir, "catalog-%s.csv" % name), rows)
 
 
 def selftest():
     assert key([("b", 8), ("a", 12), ("a", 4)]) == "a@12+a@4+b@8"
     assert set(SIZES) - {16} <= set(POWER_ALONE) and set(POWER_ALONE) <= set(SIZES)
+    assert all(n in SIZES for n in PERIODIC_ALONE.values())
+    assert all(sum(v) == 16 for v in STATIC_SIZES.values())
     print("  selftest passed")
 
 
