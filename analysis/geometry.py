@@ -15,6 +15,10 @@
                                                  16 -> 8+8 -> 8+4+4 -> 4+4+4+4: time, energy and p99
                                                  at equal work (energy-tenants; the shared GPU:
                                                  energy-tenants-mpsdefault, energy-tenants-nomps)
+    python3 analysis/geometry.py tenants-clock [family]
+                                                 two pairs back to back at three GPU clocks: time and
+                                                 energy on 8+8, MPS default, no MPS and one after the
+                                                 other alone on 16 SMs (energy-clock)
     python3 analysis/geometry.py energy-model    the additive power model: errors on runs it never used,
                                                  and the allocation with the least energy it picks
     python3 analysis/geometry.py selftest
@@ -882,6 +886,53 @@ def cmd_tenants():
                     rng([x[2] for x in v]), rng([x[3] for x in v])))
 
 
+# The professor (2026-11-10): the energy at lower GPU clocks. energy-clock repeats two pairs of the
+# tenants runs back to back at three locked clocks, on 8+8, under MPS default and without MPS, next to
+# each network alone on 16 SMs at the same clock: configurations <a>+<b>-<sharing>-f<MHz> and
+# <net>-alone16-f<MHz>. All of them run in one session, so every energy is set against 8+8 at the maximum
+# clock of that session: energies of different sessions differ by up to ~9 % (periodic-clock against
+# periodic-freq, 2026-11-18) and are not compared.
+CLOCKS = ("f1300", "f816", "f612")
+SHARINGS = (("static", "8+8"), ("mpsdefault", "MPS default"), ("nomps", "no MPS"),
+            ("serial", "one after the other"))
+
+
+def run_medians(d, cfg):
+    """(seconds, joules) of one configuration of a tenants family: medians over its runs (run_energy).
+    None when it has no complete run."""
+    es = [x for x in map(run_energy, tenants_prefixes(d, cfg)) if x]
+    return (st.median(x[0] for x in es), st.median(x[1] for x in es)) if es else None
+
+
+def cmd_tenants_clock():
+    """tenants-clock [family]: energy-clock by default (tab:stress-clock-saturated). Per pair, clock and
+    sharing: time, energy, energy over 8+8 at the maximum clock, and energy and time over the same sharing
+    at the maximum clock. One after the other is the sum of the two networks alone on 16 SMs."""
+    fam = sys.argv[2] if len(sys.argv) > 2 else "energy-clock"
+    d = os.path.join(P.BENCH, fam)
+    if not os.path.isdir(d):
+        sys.exit("no %s runs in %s" % (fam, d))
+    pairs = sorted({c.split("-")[0] for c in os.listdir(d) if "+" in c})
+    print("%s, back to back: median time and energy of the runs; energy over 8+8 at %s; energy and time"
+          " over the same sharing at %s" % (fam, CLOCKS[0], CLOCKS[0]))
+    for pair in pairs:
+        res = {}
+        for clk in CLOCKS:
+            for s, _ in SHARINGS[:-1]:
+                res[(s, clk)] = run_medians(d, "%s-%s-%s" % (pair, s, clk))
+            alone = [run_medians(d, "%s-alone16-%s" % (n, clk)) for n in pair.split("+")]
+            res[("serial", clk)] = None if None in alone else tuple(map(sum, zip(*alone)))
+        ref = res[("static", CLOCKS[0])]
+        for clk in CLOCKS:
+            for s, label in SHARINGS:
+                x, own = res[(s, clk)], res[(s, CLOCKS[0])]
+                if x is None or own is None or ref is None:
+                    print("  %-22s %-6s %-20s incomplete" % (pair, clk, label))
+                    continue
+                print("  %-22s %-6s %-20s %6.1f s %6.0f J  energy %.2f  | own %s: energy %.2f  time %.2f" % (
+                    pair, clk, label, x[0], x[1], x[1] / ref[1], CLOCKS[0], x[1] / own[1], x[0] / own[0]))
+
+
 # ------------------------------------------------------------------ energy model
 #
 # The professor (2026-11-10): start from the additive approximation, generalize it to three tenants, check
@@ -1144,6 +1195,6 @@ if __name__ == "__main__":
     {"inputs": cmd_inputs, "splits": cmd_splits, "triple-predict": cmd_triple_predict,
      "triple-compare": cmd_triple_compare, "check-predict": cmd_check_predict,
      "check-compare": cmd_check_compare, "energy": cmd_energy, "tenants": cmd_tenants,
-     "energy-model": cmd_energy_model,
+     "tenants-clock": cmd_tenants_clock, "energy-model": cmd_energy_model,
      "triple-current": lambda: cmd_triple_compare(True), "power": cmd_power, "selftest": selftest}.get(
         CMD, lambda: sys.exit(__doc__))()

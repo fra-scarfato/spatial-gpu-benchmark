@@ -27,6 +27,31 @@ POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-88 --static-chunks 8
 python3 analysis/periodic.py periodic-88
 POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-844 --static-chunks 8
 python3 analysis/periodic.py periodic-844
+
+# 4. Each network alone on 8 and on 4 SMs: the base of the models with periodic requests (about 2.5 h
+#    each)
+POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-alone8 --static-chunks 8
+python3 analysis/periodic.py periodic-alone8
+POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-alone4 --static-chunks 8
+python3 analysis/periodic.py periodic-alone4
+
+# 5. The pairs of step 2 without MPS, with 8+8 at the maximum clock again as the reference
+#    (periodic-clock), and back to back, each network completing 10 000 inferences, on 8+8, MPS default,
+#    no MPS and alone on 16 SMs (energy-clock), at the three clocks (about 4 h at the maximum clock, 3 h at
+#    each lower one). Run all of it in one session: energies of different sessions are not compared.
+for F in 1300500000:1300 816000000:816 612000000:612; do
+    sudo ./measure/gpu-freq.sh ${F%%:*}
+    GPU_FREQ=${F%%:*} POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-clock --only "-f${F#*:}$" --static-chunks 8
+    GPU_FREQ=${F%%:*} POWER=1 MIN_INF=10000 MIN_DUR=0 RUN_TIMEOUT=1200 ./measure/sweep.sh --exp energy-clock \
+        --only "-f${F#*:}$" --static-chunks 8
+done
+sudo jetson_clocks
+python3 analysis/periodic.py periodic-clock
+python3 analysis/geometry.py tenants-clock
+
+# 6. The four networks on 4+4+4+4 and on the shared GPU (about 4 h)
+POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-4444 --static-chunks 8
+python3 analysis/periodic.py periodic-4444
 ```
 
 The budgets come from the networks alone on the whole GPU in `../partition-sizes/` (energy-tenants).
