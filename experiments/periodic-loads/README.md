@@ -52,6 +52,11 @@ python3 analysis/geometry.py tenants-clock
 # 6. The four networks on 4+4+4+4 and on the shared GPU (about 4 h)
 POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-4444 --static-chunks 8
 python3 analysis/periodic.py periodic-4444
+
+# 7. The summaries across families, the tables of the thesis that no family prints alone (alone by size,
+#    energy, p99 at 30 Hz, the models, the clock); the models' inputs come from the catalog
+python3 analysis/catalog.py
+python3 analysis/periodic.py tables
 ```
 
 The budgets come from the networks alone on the whole GPU in `../partition-sizes/` (energy-tenants).

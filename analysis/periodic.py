@@ -5,6 +5,9 @@
                                                   time, response and wait, the miss share, the energy and
                                                   the GPU clock of the level; the highest level all the
                                                   networks sustain, per gamma
+    python3 analysis/periodic.py tables           the summaries of sec:stress-periodic across families:
+                                                  alone by size, energy, p99 at 30 Hz, the models, the
+                                                  clock (after every family and catalog.py)
     python3 analysis/periodic.py check <prefix>   the structure of one run (the queues' smoke step)
     python3 analysis/periodic.py selftest
 
@@ -26,6 +29,7 @@ is the rails integrated over its window, from the first release to the last end 
 arm of a family releases the same jobs in the same windows, so the energies are at equal work.
 """
 import csv
+import functools
 import glob
 import os
 import statistics as st
@@ -163,6 +167,220 @@ def cmd_family(fam):
             "gamma %d: %s" % (g, "%g Hz" % ok_until[g] if ok_until[g] else "none") for g in GAMMAS))
 
 
+# ------------------------------------------------------------------ the thesis tables
+#
+# What no single family prints: each network alone on 16, 8 and 4 SMs; the energy and the p99 at 30 Hz of
+# every configuration against the others of its set; the p99 models against the partitions; the energy at
+# the lower clocks. Everything is read from the CSVs cmd_family writes, and, for the models, from the
+# catalog catalog.py exports for the admission-controller simulator (the models' inputs and frozen
+# outputs, made by the functions behind the model chapters). A level counts for a configuration only
+# where every network keeps up: every run reached it and the median p99 wait is below 1 ms.
+
+SIZES = {2: (8, 8), 3: (8, 4, 4), 4: (4, 4, 4, 4)}      # a static layout: the first-named network on the largest
+ALONE = {16: "periodic-alone16", 8: "periodic-alone8", 4: "periodic-alone4"}
+NETS = ("mobilenet", "resnet", "inception", "retinanet")
+LIGHT, BUSY = 170, 240     # up to 170 Hz the GPU idles between frames; from 240 Hz it hardly does
+F = 1.27                   # the counter model's composition factor with two co-runners (tab:stress-triple-norm)
+
+
+@functools.lru_cache(None)
+def medians(fam):
+    """{(config, Hz, network): dict(gpu, resp, wait, J, ok)} of periodic-<fam>.csv, medians over the runs;
+    ok: the network keeps up at that level."""
+    path = os.path.join(G.C.AGG, "periodic-%s.csv" % fam)
+    if not os.path.exists(path):
+        sys.exit("no %s: run periodic.py %s first" % (path, fam))
+    by, runs = {}, {}
+    for r in csv.DictReader(open(path)):
+        by.setdefault((r["config"], float(r["level_hz"]), r["network"]), []).append(r)
+        runs.setdefault(r["config"], set()).add(r["run"])
+    out = {}
+    for (cfg, hz, net), rs in by.items():
+        m = {k: st.median(float(r[c]) for r in rs) for k, c in
+             (("gpu", "gpu_p99_ms"), ("resp", "resp_p99_ms"), ("wait", "wait_p99_ms"), ("J", "level_J"))}
+        m["ok"] = len(rs) == len(runs[cfg]) and m["wait"] < 1
+        out[(cfg, hz, net)] = m
+    return out
+
+
+def nets_of(cfg):
+    return cfg.split("-")[0].split("+")
+
+
+def keeps_up(m, cfg, hz):
+    return all(m.get((cfg, hz, n), {}).get("ok") for n in nets_of(cfg))
+
+
+def span(v):
+    return "%.2f (%.2f-%.2f)" % (st.median(v), min(v), max(v)) if v else "-"
+
+
+def catalog():
+    """The catalog's networks {(net, SMs): row}, 8 + 8 members {(target, co-runner): row}, constants, and
+    the measured p99 back to back {(configuration, net): ms} (each tenant's worst, as the simulator)."""
+    rows = lambda name: list(csv.DictReader(open(os.path.join(G.C.AGG, "catalog-%s.csv" % name))))
+    if not os.path.exists(os.path.join(G.C.AGG, "catalog-networks.csv")):
+        sys.exit("no catalog in %s: run catalog.py first" % G.C.AGG)
+    num = lambda r: {k: float(v) if v not in ("", None) and k not in ("net", "target", "corunner") else v
+                     for k, v in r.items()}
+    nets = {(r["net"], int(r["sms"])): num(r) for r in rows("networks")}
+    pairs = {(r["target"], r["corunner"]): num(r) for r in rows("pairs88")}
+    const = {r["name"]: float(r["value"]) for r in rows("constants")}
+    meas = {}
+    for r in rows("measured"):
+        k = (r["config"], r["net"])
+        meas[k] = max(meas.get(k, 0.0), float(r["p99_ms"]))
+    return nets, pairs, const, meas
+
+
+def table_alone(nets):
+    print("\nalone (tab:stress-periodic-alone-sizes): p99 GPU time (ms) back to back, and periodic, the median over"
+          " the levels of 15-120 Hz it keeps up at")
+    for net in NETS:
+        for n, fam in ALONE.items():
+            v = [x["gpu"] for (c, hz, x_net), x in medians(fam).items() if x_net == net and hz <= 120.01 and x["ok"]]
+            b = nets[(net, n)]["p99_ms"]
+            print("  %-10s %2d SMs  back to back %6.2f  15-120 Hz %6.2f  ratio %.2f" % (net, n, b, st.median(v),
+                                                                                       st.median(v) / b))
+
+
+def table_energy():
+    print("\nenergy (tab:stress-periodic-energy): each level over the partitions with synchronized frames (the"
+          " layout with the least energy at that level), at the levels every configuration of the set keeps up"
+          " at; median (range) over the sets, layouts and levels")
+    for fam in ("periodic-88", "periodic-844", "periodic-4444"):
+        m, sets, out = medians(fam), {}, {}
+        for c, _, _ in m:
+            sets.setdefault(frozenset(nets_of(c)), set()).add(c)
+        for cfgs in sets.values():
+            for hz in sorted({h for c, h, _ in m if c in cfgs}):
+                if not all(keeps_up(m, c, hz) for c in cfgs):
+                    continue
+                J = lambda c: m[(c, hz, nets_of(c)[0])]["J"]
+                ref = min(J(c) for c in cfgs if c.split("-")[1:] == ["static", "sync"])
+                for c in cfgs:
+                    out.setdefault(tuple(c.split("-")[1:]), []).append(J(c) / ref)
+        for k in sorted(out):
+            print("  %-14s %-12s %s" % (fam, " ".join(k), span(out[k])))
+
+
+def table_p99(hz=30.0):
+    print("\np99 response (ms) at %g Hz (tab:stress-periodic-p99): range over the sets and layouts" % hz)
+    for n, fam in ALONE.items():
+        if n == 16:
+            print("  %-36s %s" % ("alone on 16 SMs", "  ".join("%s %.2f" % (x, medians(fam)[(x, hz, x)]["resp"])
+                                                              for x in NETS)))
+    for fams in (("periodic-88", "periodic-844"), ("periodic-4444",)):
+        rows = {}
+        for fam in fams:
+            for (c, h, net), x in medians(fam).items():
+                nets, (mode, rel) = nets_of(c), c.split("-")[1:3]
+                if h == hz:
+                    where = "partition of %d SMs" % SIZES[len(nets)][nets.index(net)] if mode == "static" else mode
+                    rows.setdefault((where, rel), {}).setdefault(net, []).append(x["resp"])
+        for (where, rel), v in sorted(rows.items()):
+            print("  %-36s %s" % ("%s: %s, %s" % ("+".join(fams), where, rel), "  ".join(
+                "%s %.2f-%.2f" % (x, min(v[x]), max(v[x])) if x in v else "%s -" % x for x in NETS)))
+
+
+def l2(nets, const, config, i):
+    """The normalized counter model (geometry.normalized), with f and g when two or more co-runners run."""
+    net, n = config[i]
+    load = sum(nets[t]["L"] for j, t in enumerate(config) if j != i)
+    many = len(config) > 2
+    return G.predict((const["b0"], const["b1"]), nets[(net, n)]["p"], 8.0 * nets[(net, n)]["L"] / n, load,
+                     g=const["g"] if many else 1.0, f=F if many else 1.0)
+
+
+def ensemble(pairs, const, config, i):
+    """The maximum of the three corrected models (sec:stress-bound): 8 + 8 only."""
+    m = pairs[(config[i][0], config[1 - i][0])]
+    return max(m["smooth"] + const["shift_smooth"], m["temporal"] + const["shift_temporal"],
+               m["l2"] + const["shift_l2"])
+
+
+def model_errors(nets, slowdown, fam, sms, releases, hz_ok, periodic_base, margin):
+    """[(network, error)] of every tenant on `sms` SMs of the static configurations of fam, at the levels
+    hz_ok accepts that every network keeps up at. The prediction is base x (slowdown + margin), base the
+    p99 alone on the same SMs back to back or periodic at the same level; the error, predicted minus
+    measured p99 GPU time, is in points of the p99 alone back to back on those SMs."""
+    m, out = medians(fam), []
+    for (c, hz, net), x in sorted(m.items()):
+        nets_c, (mode, rel) = nets_of(c), c.split("-")[1:3]
+        if mode != "static" or rel not in releases or not hz_ok(hz) or not keeps_up(m, c, hz):
+            continue
+        config = list(zip(nets_c, SIZES[len(nets_c)]))
+        i = nets_c.index(net)
+        if config[i][1] != sms:
+            continue
+        b2b = nets[config[i]]["p99_ms"]
+        base = medians(ALONE[sms])[(net, hz, net)]["gpu"] if periodic_base else b2b
+        out.append((net, 100 * (base * (slowdown(config, i) + margin) - x["gpu"]) / b2b))
+    return out
+
+
+def table_models(nets, pairs, const, meas):
+    print("\nmodels (tab:stress-periodic-models): error in points; n, mean e, mean |e|, under, mean under, worst")
+    L2 = lambda config, i: l2(nets, const, config, i)
+    MAX = lambda config, i: ensemble(pairs, const, config, i)
+    rows = [("L2", L2, "periodic-88", 8), ("L2", L2, "periodic-844", 8), ("L2", L2, "periodic-844", 4),
+            ("Max", MAX, "periodic-88", 8)]
+    light, busy = (lambda hz: hz <= LIGHT + 0.01), (lambda hz: hz >= BUSY - 0.01)
+
+    def show(label, e):
+        e = [x for _, x in e]
+        under = [x for x in e if x < 0]
+        print("  %-44s %4d %+7.1f %6.1f %4d %6s %7s" % (label, len(e), st.mean(e), st.mean(map(abs, e)), len(under),
+              "%.1f" % -st.mean(under) if under else "-", "%.1f" % min(e) if under else "-"))
+
+    for title, hz_ok, base, releases in (("up to %d Hz, base back to back" % LIGHT, light, False, ("sync", "stag")),
+                                         ("up to %d Hz, base periodic" % LIGHT, light, True, ("sync", "stag")),
+                                         ("from %d Hz, base back to back" % BUSY, busy, False, (("sync", "stag"),))):
+        print("  " + title)
+        for name, model, fam, sms in rows:
+            for rel in releases:
+                rel = rel if isinstance(rel, tuple) else (rel,)
+                show("%s %s on %d, %s" % (name, fam, sms, "+".join(rel)),
+                     model_errors(nets, model, fam, sms, rel, hz_ok, base, 0.03))
+    # The prose of the thesis: the counter model on 8 + 8 by network, its own margin of 9 points
+    # (tab:stress-pessimism), and the slowdown measured back to back with no margin.
+    e = model_errors(nets, L2, "periodic-88", 8, ("sync", "stag"), light, False, 0.03)
+    print("  L2 8+8 up to %d Hz, base back to back, under by network: " % LIGHT + "  ".join(
+        "%s %d/%d" % (n, sum(x < 0 for m, x in e if m == n), sum(m == n for m, x in e)) for n in NETS))
+    for base in (False, True):
+        e = [x for _, _, fam, sms in rows[:3] for x in model_errors(nets, L2, fam, sms, ("sync", "stag"), light,
+                                                                     base, 0.09)]
+        show("L2 + 9 points, all layouts, base %s" % ("periodic" if base else "back to back"), e)
+    key = lambda config: "+".join(sorted("%s@%d" % t for t in config))
+    measured = lambda config, i: meas[(key(config), config[i][0])] / nets[config[i]]["p99_ms"]
+    show("measured slowdown back to back, no margin, 8+8",
+         model_errors(nets, measured, "periodic-88", 8, ("sync", "stag"), light, False, 0.0))
+
+
+def table_clock():
+    print("\nclock (tab:stress-periodic-clock): energy over 8+8 at 1300.5 MHz of the same family (session), at the"
+          " levels every configuration of the pair in that family keeps up at; median (range)")
+    for pair in ("resnet+inception", "mobilenet+retinanet"):
+        for fam in ("periodic-freq", "periodic-clock"):
+            m = medians(fam)
+            cfgs = sorted({c for c, _, _ in m if c.startswith(pair + "-")})
+            ref = pair + "-static-f1300"
+            ok = [hz for hz in sorted({h for _, h, _ in m}) if all(keeps_up(m, c, hz) for c in cfgs)]
+            print("  %s, %s: %g-%g Hz" % (pair, fam, ok[0], ok[-1]))
+            for c in cfgs:
+                J = lambda cfg, hz: m[(cfg, hz, nets_of(cfg)[0])]["J"]
+                print("    %-40s %s" % (c, span([J(c, hz) / J(ref, hz) for hz in ok])))
+
+
+def tables():
+    nets, pairs, const, meas = catalog()
+    table_alone(nets)
+    table_energy()
+    table_p99()
+    table_models(nets, pairs, const, meas)
+    table_clock()
+
+
 def selftest():
     import tempfile
     hdr = "phase,index,image,prep_ms,wall_ms,gpu_ms,t_start_ns,t_end_ns,level_hz,t_release_ns\n"
@@ -196,6 +414,8 @@ def selftest():
 if __name__ == "__main__":
     if len(sys.argv) == 2 and sys.argv[1] == "selftest":
         selftest()
+    elif len(sys.argv) == 2 and sys.argv[1] == "tables":
+        tables()
     elif len(sys.argv) == 3 and sys.argv[1] == "check":
         check(sys.argv[2])
         print("  check passed")
