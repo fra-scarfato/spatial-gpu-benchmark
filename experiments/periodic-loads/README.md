@@ -57,6 +57,25 @@ python3 analysis/periodic.py periodic-4444
 #    energy, p99 at 30 Hz, the models, the clock); the models' inputs come from the catalog
 python3 analysis/catalog.py
 python3 analysis/periodic.py tables
+
+# 8. The GPU power gating (ELPG), which root switches with
+#    echo <0|1> > /sys/devices/platform/17000000.gpu/elpg_enable, and ELPG=<0|1> makes the guard check.
+#    MobileNet alone with ELPG off at every rate (one run, about 10 min); then MobileNet and ResNet alone
+#    at 30, 120 and 480 Hz for 60 s, ELPG off and on alternating run by run, ten runs each (about 3.5 h,
+#    in one session: energies of different sessions are not compared)
+ELPG=0 POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-elpg --only "^periodic-elpg_mobilenet$" --static-chunks 8 --runs 1
+python3 analysis/periodic.py periodic-elpg
+for r in $(seq 1 10); do
+    order="0 1"; [ $((r % 2)) = 0 ] && order="1 0"
+    for v in $order; do
+        arm=off; [ "$v" = 1 ] && arm=on
+        # root: echo $v > /sys/devices/platform/17000000.gpu/elpg_enable
+        ELPG=$v POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp elpg-energy --only "^elpg-energy_.*-$arm\$" \
+            --static-chunks 8 --runs $r
+    done
+done
+python3 analysis/periodic.py elpg-energy
+python3 analysis/periodic.py elpg
 ```
 
 The budgets come from the networks alone on the whole GPU in `../partition-sizes/` (energy-tenants).

@@ -12,7 +12,7 @@ programs.
 | [`models/`](models/) | `sec:stress-models`, `sec:stress-bound`: three models, baselines, correction, maximum, margin | `tab:stress-temporal-stat`, `tab:counter-variants`, `tab:models-*`, `tab:bound-*`, `tab:stress-margin`, `tab:stress-pessimism` | about 5 h |
 | [`composition/`](composition/) | `sec:stress-compose`: two co-runners together | `tab:stress-compose` | about 2 h |
 | [`partition-sizes/`](partition-sizes/) | `sec:stress-sizes`, `sec:stress-triple`, `sec:stress-energy` | `tab:stress-sizes*`, `tab:stress-triple*`, `tab:stress-energy*` | about 12 h |
-| [`periodic-loads/`](periodic-loads/) | `sec:stress-periodic`: periodic requests, the models with them, lower GPU clocks | `tab:stress-periodic-*`, `tab:stress-clock-saturated` | about 83 h |
+| [`periodic-loads/`](periodic-loads/) | `sec:stress-periodic`: periodic requests, the models with them, lower GPU clocks | `tab:stress-periodic-*`, `tab:stress-clock-saturated` | about 87 h |
 
 The times leave out the profiled runs (traces, DRAM counters, Nsight Compute), which take minutes
 per set; `measure/profile.sh <set> --list` prints a set's runs.
