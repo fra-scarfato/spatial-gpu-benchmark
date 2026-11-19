@@ -381,24 +381,7 @@ def table_clock():
 # periodic-elpg is periodic-alone16 with ELPG off (one run of MobileNet). elpg-energy runs MobileNet and
 # ResNet alone on 16 SMs at 30, 120 and 480 Hz, 60 s per run, ELPG off and on alternating run by run
 # (off-on, on-off, ...), ten runs per arm in one session, so that the drift of the energy between sessions
-# cancels. jtop, a monitor run as root, was on from round 4 and shifted both arms alike. Its shift, per
-# network, rate and metric the median of the off arm's rounds 4-10 less that of rounds 1-3, is taken off
-# both arms in rounds 4-10 (the user's choice, 2026-11-19). The off arm estimates it because ELPG cannot
-# interact with jtop there; where the on arm can be checked it shifted the same (p99 GPU time at 30 Hz
-# +0.068 ms off, +0.067 on; power at 480 Hz +0.44 W off, +0.43 on).
-
-JTOP_FREE = {"r1", "r2", "r3"}
-
-
-def without_jtop(arms, metrics):
-    """arms {"off"|"on": {run: {metric: value}}} with jtop's shift taken off the runs outside JTOP_FREE;
-    returns (off, on, {metric: shift})."""
-    off = arms["off"]
-    shift = {k: st.median(x[k] for r, x in off.items() if r not in JTOP_FREE) -
-                st.median(x[k] for r, x in off.items() if r in JTOP_FREE) for k in metrics}
-    fix = lambda runs: {r: x if r in JTOP_FREE else dict(x, **{k: x[k] - shift[k] for k in metrics})
-                        for r, x in runs.items()}
-    return fix(arms["off"]), fix(arms["on"]), shift
+# cancels: the energies are compared only as off over on of the same round.
 
 
 def table_elpg():
@@ -412,27 +395,22 @@ def table_elpg():
 
 
 def table_elpg_energy():
-    metrics = ("gpu_p99_ms", "resp_p99_ms", "W")
-    by = {}         # (network, Hz) -> arm -> run -> {metric: value, "s": seconds}
+    by = {}         # (network, Hz) -> arm -> run -> {gpu, resp, J, W}
     for r in csv.DictReader(open(os.path.join(G.C.AGG, "periodic-elpg-energy.csv"))):
-        v = {k: float(r[k]) for k in metrics[:2]}
-        v["s"] = float(r["level_s"])
-        v["W"] = float(r["level_J"]) / v["s"]
+        v = dict(gpu=float(r["gpu_p99_ms"]), resp=float(r["resp_p99_ms"]), J=float(r["level_J"]))
+        v["W"] = v["J"] / float(r["level_s"])
         by.setdefault((r["network"], float(r["level_hz"])), {}).setdefault(r["config"].rsplit("-", 1)[1], {})[r["run"]] = v
-    print("\nELPG energy (tab:stress-periodic-elpg-energy): alone on 16 SMs, ELPG off / on, medians of the runs "
-          "less jtop's shift; p99 GPU time and response (ms), range of the on arm's p99 GPU time, power (W); "
-          "energy off over on, paired by round, median (range); jtop's shift (p99 GPU ms, W)")
+    print("\nELPG energy (tab:stress-periodic-elpg-energy): alone on 16 SMs, ELPG off / on, medians of the runs: "
+          "p99 GPU time and response (ms), range of the on arm's p99 GPU time, power (W); energy off over on, "
+          "paired by round, median (range)")
     for (net, hz), arms in sorted(by.items()):
-        off, on, shift = without_jtop(arms, metrics)
+        off, on = arms["off"], arms["on"]
         med = lambda d, k: st.median(x[k] for x in d.values())
-        ratio = [off[r]["W"] * off[r]["s"] / (on[r]["W"] * on[r]["s"]) for r in sorted(off.keys() & on.keys())]
-        gon = [x["gpu_p99_ms"] for x in on.values()]
-        print("  %-9s %3g Hz  GPU %.3f / %.3f (on %.3f-%.3f)  resp %.3f / %.3f  %.2f / %.2f W  energy %s, %d pairs"
-              "  shift %+.3f, %+.2f" % (
-                  net, hz, med(off, "gpu_p99_ms"), med(on, "gpu_p99_ms"), min(gon), max(gon),
-                  med(off, "resp_p99_ms"), med(on, "resp_p99_ms"), med(off, "W"), med(on, "W"),
-                  "%.3f (%.3f-%.3f)" % (st.median(ratio), min(ratio), max(ratio)), len(ratio),
-                  shift["gpu_p99_ms"], shift["W"]))
+        ratio = [off[r]["J"] / on[r]["J"] for r in sorted(off.keys() & on.keys())]
+        gon = [x["gpu"] for x in on.values()]
+        print("  %-9s %3g Hz  GPU %.3f / %.3f (on %.3f-%.3f)  resp %.3f / %.3f  %.2f / %.2f W  energy %.3f (%.3f-%.3f), %d pairs" % (
+            net, hz, med(off, "gpu"), med(on, "gpu"), min(gon), max(gon), med(off, "resp"), med(on, "resp"),
+            med(off, "W"), med(on, "W"), st.median(ratio), min(ratio), max(ratio), len(ratio)))
 
 
 def tables():
@@ -471,10 +449,6 @@ def selftest():
             "uptime_s a b c d e f gpu_hz gpu_mC\n100.0 5000 2000 0 0 0 0 1300500000 45000\n100.2 5000 2000 0 0 0 0 816000000 45000\n")
         assert clock_log(os.path.join(d, "r1_power.log")) == [(100.0, 1300500000.0), (100.2, 816000000.0)]
         assert len(G.power_log(os.path.join(d, "r1_power.log"))) == 2      # nine columns still read
-    # jtop's shift: measured on the off arm, taken off both arms outside JTOP_FREE
-    off, on, shift = without_jtop({"off": {"r1": {"W": 10.0}, "r4": {"W": 10.5}},
-                                   "on": {"r1": {"W": 9.0}, "r4": {"W": 9.6}}}, ("W",))
-    assert shift["W"] == 0.5 and off["r4"]["W"] == 10.0 and abs(on["r4"]["W"] - 9.1) < 1e-9 and on["r1"]["W"] == 9.0
     print("  selftest passed")
 
 
