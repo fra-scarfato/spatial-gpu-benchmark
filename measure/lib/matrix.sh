@@ -1002,3 +1002,12 @@ for pr in sync:0:0:0 stag:0.25:0.5:0.75; do
     add "periodic-4444_${pn}-mpsdefault-$ps" "pair|on|||$pc|"
     add "periodic-4444_${pn}-nomps-$ps" "pair|off|||$pc|"
 done
+
+# The light-load slowdown (the professor, 2026-11-18): alone with periodic requests, a job after an idle
+# gap longer than about 10 ms takes a constant 0.33-0.39 ms more GPU time, on every network and size. The
+# clocks are locked, so the suspect is the GPU power gating (ELPG, adaptive on board 1), which root
+# switches in /sys/devices/platform/17000000.gpu/elpg_enable; ELPG=0 makes the guard check it is off.
+#   periodic-elpg     periodic-alone16 with ELPG off. Not "periodic-alone16-...": --exp matches by prefix
+for pt in $DEV; do
+    add "periodic-elpg_${pt}" "solo|static|||$(per_cmd "$pt" 0)||100:"
+done

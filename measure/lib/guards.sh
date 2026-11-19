@@ -11,6 +11,8 @@
 # itself, and a script that sources this library without them died on "GPU_DEVFREQ: unbound variable"
 # the moment set -u met check_clocks.
 : "${GPU_DEVFREQ:=/sys/class/devfreq/17000000.gpu}"
+# The GPU power gating (ELPG): 1 on board 1, adaptive. ELPG=0 or 1 makes check_clocks require that value.
+: "${GPU_ELPG:=/sys/devices/platform/17000000.gpu/elpg_enable}"
 : "${SENTINEL_REF_MS:=0.535}"
 : "${SENTINEL_TOL:=0.15}"
 : "${SENTINEL_INF:=500}"
@@ -49,6 +51,14 @@ check_clocks() {
         if [ -n "${GPU_FREQ:-}" ] && { [ "$gmin" != "$GPU_FREQ" ] || [ "$gmax" != "$GPU_FREQ" ]; }; then
             echo "[sweep] ABORT: the GPU clock is not locked at GPU_FREQ=$GPU_FREQ." >&2
             echo "        Fix with:  sudo measure/gpu-freq.sh $GPU_FREQ" >&2
+            ok=0
+        fi
+        # ELPG (0 or 1): a block meant for the GPU power gating off or on (periodic-elpg). Root sets it.
+        local elpg; elpg=$(cat "$GPU_ELPG" 2>/dev/null)
+        printf '[sweep] GPU ELPG: %s\n' "${elpg:-unreadable}"
+        if [ -n "${ELPG:-}" ] && [ "$elpg" != "$ELPG" ]; then
+            echo "[sweep] ABORT: the GPU power gating reads ${elpg:-unreadable}, not ELPG=$ELPG." >&2
+            echo "        Fix with:  echo $ELPG | sudo tee $GPU_ELPG" >&2
             ok=0
         fi
         if [ "$gmin" != "$gmax" ]; then
@@ -222,7 +232,7 @@ check_binaries() {
         echo "date      $(date '+%F %T')   host $(hostname)   boot $(uptime -s)"
         echo "commit    $(git -C "$_GUARDS_ROOT" rev-parse --short HEAD)$(git -C "$_GUARDS_ROOT" diff --quiet HEAD -- . ':!*.sha256' 2>/dev/null || echo ' (uncommitted changes)')"
         echo "command   $0 $*"
-        echo "governor  $(cat "$GPU_DEVFREQ/governor" 2>/dev/null)   gpu $(cat "$GPU_DEVFREQ/min_freq")-$(cat "$GPU_DEVFREQ/max_freq")   emc $(cat /sys/class/devfreq/bwmgr/cur_freq 2>/dev/null)"
+        echo "governor  $(cat "$GPU_DEVFREQ/governor" 2>/dev/null)   gpu $(cat "$GPU_DEVFREQ/min_freq")-$(cat "$GPU_DEVFREQ/max_freq")   emc $(cat /sys/class/devfreq/bwmgr/cur_freq 2>/dev/null)   elpg $(cat "$GPU_ELPG" 2>/dev/null)"
         echo "cuda      $(/usr/local/cuda/bin/nvcc --version 2>/dev/null | grep -o "V[0-9][0-9.]*")   tensorrt $(python3 -c 'import tensorrt; print(tensorrt.__version__)' 2>/dev/null)   l4t $(head -1 /etc/nv_tegra_release | grep -o 'R[0-9]*.*REVISION: [0-9.]*')"
         (cd "$_GUARDS_ROOT" && sha256sum $PINNED_BINARIES) | sed 's/^/binary    /'
         [ -n "${ITF:-}" ] && [ "$ITF" != "$_GUARDS_ROOT/probes/corunner" ] && echo "binary    $(sha256sum "$ITF")   (ITF override, not pinned)"

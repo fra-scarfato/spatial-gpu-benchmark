@@ -109,6 +109,7 @@ EXP_DIR = {
     "periodic-clock":              "exp50",
     "energy-clock":                "exp51",
     "periodic-4444":               "exp52",
+    "periodic-elpg":               "exp53",
 }
 
 # The keys whose configuration names the one measured target first (mobilenet-saxpy-L030,
@@ -119,7 +120,7 @@ TARGET_FIRST = {"exp13", "exp14", "exp15", "exp17", "exp18", "exp19", "exp20", "
                 "exp23", "exp24", "exp25", "exp26", "exp27", "exp28", "exp29", "exp30", "exp31",
                 "exp32", "exp33", "exp34", "exp35", "exp36", "exp37", "exp38", "exp39", "exp40",
                 "exp41", "exp42", "exp43", "exp44", "exp45", "exp46", "exp47",
-                "exp48", "exp49", "exp50", "exp51", "exp52"}
+                "exp48", "exp49", "exp50", "exp51", "exp52", "exp53"}
 
 
 def key_map():
