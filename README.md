@@ -28,6 +28,9 @@ Part of the KubeDeadline master's thesis on spatial GPU reservation for real-tim
   commit and the binaries' hashes in `$DATA/bench/_manifests/`.
 - The clocks locked with `sudo jetson_clocks` after every boot (GPU 1300.5 MHz, memory 3199 MHz),
   and the GPU governor `performance`. The measuring scripts refuse to run otherwise.
+- The GPU power gating (ELPG) off after every boot, as root:
+  `echo 0 > /sys/devices/platform/17000000.gpu/elpg_enable`. The measuring scripts refuse to run
+  with it on, unless `ELPG=1` (see [`experiments/README.md`](experiments/README.md)).
 - Python 3 with `pip install -r requirements.txt` (numpy and pandas, pinned).
 - Nsight Systems (`nsys`) and Nsight Compute (`ncu`) for the profiled runs, and root for the DRAM
   counters and `ncu`.

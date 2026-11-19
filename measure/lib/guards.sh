@@ -11,7 +11,10 @@
 # itself, and a script that sources this library without them died on "GPU_DEVFREQ: unbound variable"
 # the moment set -u met check_clocks.
 : "${GPU_DEVFREQ:=/sys/class/devfreq/17000000.gpu}"
-# The GPU power gating (ELPG): 1 on board 1, adaptive. ELPG=0 or 1 makes check_clocks require that value.
+# The GPU power gating (ELPG), which root switches in this file. With it on (the Jetson default), a job
+# after about 10 ms of idle GPU waits ~0.4 ms for the wake-up (thesis sec:stress-periodic), so it is off
+# since 2026-11-19 (the professor): check_clocks requires ELPG, default 0. ELPG=1 repeats the runs
+# measured before that date, all with it on, and is elpg-energy's on arm.
 : "${GPU_ELPG:=/sys/devices/platform/17000000.gpu/elpg_enable}"
 : "${SENTINEL_REF_MS:=0.535}"
 : "${SENTINEL_TOL:=0.15}"
@@ -53,12 +56,12 @@ check_clocks() {
             echo "        Fix with:  sudo measure/gpu-freq.sh $GPU_FREQ" >&2
             ok=0
         fi
-        # ELPG (0 or 1): a block meant for the GPU power gating off or on (periodic-elpg). Root sets it.
+        # ELPG (0 or 1, default 0): the GPU power gating the campaign expects. Root sets it.
         local elpg; elpg=$(cat "$GPU_ELPG" 2>/dev/null)
         printf '[sweep] GPU ELPG: %s\n' "${elpg:-unreadable}"
-        if [ -n "${ELPG:-}" ] && [ "$elpg" != "$ELPG" ]; then
-            echo "[sweep] ABORT: the GPU power gating reads ${elpg:-unreadable}, not ELPG=$ELPG." >&2
-            echo "        Fix with:  echo $ELPG | sudo tee $GPU_ELPG" >&2
+        if [ "$elpg" != "${ELPG:-0}" ]; then
+            echo "[sweep] ABORT: the GPU power gating reads ${elpg:-unreadable}, not ELPG=${ELPG:-0}." >&2
+            echo "        Fix with:  echo ${ELPG:-0} | sudo tee $GPU_ELPG" >&2
             ok=0
         fi
         if [ "$gmin" != "$gmax" ]; then
