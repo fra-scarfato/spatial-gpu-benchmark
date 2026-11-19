@@ -1011,3 +1011,19 @@ done
 for pt in $DEV; do
     add "periodic-elpg_${pt}" "solo|static|||$(per_cmd "$pt" 0)||100:"
 done
+
+# The energy of the GPU power gating (the professor, 2026-11-19): MobileNet and ResNet alone on the whole
+# GPU at 30, 120 and 480 Hz, 60 s of frames each (one level per run), with ELPG off and on: the p99 and
+# the energy of the same work in the same time. 30 Hz is the camera rate (every job after a long idle),
+# 120 Hz the transition, 480 Hz the control (ELPG never engages, so a difference there is drift). The
+# arms alternate run by run in one session (off on on off ...), the queue switching elpg_enable itself
+# (group-writable for the session, a root step) with ELPG=<0|1> for the guard.
+#   elpg-energy       <network>-<rate>hz-<off|on>
+for ea in off on; do
+    for pt in mobilenet resnet; do
+        for eh in 30 120 480; do
+            add "elpg-energy_${pt}-${eh}hz-${ea}" \
+                "solo|static|||$(et_cmd "$pt") --levels $eh --jobs-per-level $((eh * 60)) --every 1 --offset-frac 0||100:"
+        done
+    done
+done
