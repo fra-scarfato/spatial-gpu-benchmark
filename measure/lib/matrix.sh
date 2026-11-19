@@ -1027,3 +1027,36 @@ for ea in off on; do
         done
     done
 done
+
+# ELPG off, the reference from 2026-11-19 (the professor): the admission controller's periodic data measured
+# again, and the mixed workloads he asked for, with ELPG=0 (the guard's default).
+#   mixed-88          one network periodic (named first, the target) next to one back to back (a co-runner
+#                     that outlasts it, its rows kept as r<k>_co1.csv), both directions of the 6 pairs, at
+#                     the camera rates 15, 30 and 60 Hz (RetinaNet on every third tick), 60 s of frames per
+#                     run, on 8+8 (static), MPS default and no MPS. No release phase: the back-to-back
+#                     network has no frames.
+#   periodic-off-88   periodic-88 with ELPG off. Not "periodic-88-...": --exp matches by prefix
+mixed_co() { echo "$RUNNER --submit-threads 1 --dataset $DS --fixed 32 --allocation whole --net $(eng_of "$1"):100:$1 --min-inferences 100 --min-duration 600 --csv /dev/shm/fs-mixed-co-$1"; }
+for ma in $DEV; do
+    for mb in $DEV; do
+        [ "$ma" = "$mb" ] && continue
+        me=1; [ "$ma" = retinanet ] && me=3
+        for mh in 15 30 60; do
+            mc="$(et_cmd "$ma") --levels $mh --jobs-per-level $((mh * 60)) --every $me --offset-frac 0"
+            add "mixed-88_${ma}+${mb}-${mh}hz-static" "itf|static|||$mc|$(mixed_co "$mb")|50:50"
+            add "mixed-88_${ma}+${mb}-${mh}hz-mpsdefault" "itf|on|||$mc|$(mixed_co "$mb")|"
+            add "mixed-88_${ma}+${mb}-${mh}hz-nomps" "itf|off|||$mc|$(mixed_co "$mb")|"
+        done
+    done
+done
+for pi in 0 1 2; do
+    for pj in $(seq $((pi + 1)) 3); do
+        pa=${et_dev[$pi]} pb=${et_dev[$pj]}
+        for pr in sync:0 stag:0.5; do
+            pn="${pa}+${pb}" po="${pr#*:}" ps="${pr%%:*}"
+            add "periodic-off-88_${pn}-static-$ps" "pair|static|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" "$po")|50"
+            add "periodic-off-88_${pn}-mpsdefault-$ps" "pair|on|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" "$po")|"
+            add "periodic-off-88_${pn}-nomps-$ps" "pair|off|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" "$po")|"
+        done
+    done
+done

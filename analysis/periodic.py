@@ -30,6 +30,10 @@ level a network never reached, because it stopped on overload, fails). The miss 
 the stretching it implies are the metrics of Zahaf et al., RTNS 2026, Section 8.2. The energy of a level
 is the rails integrated over its window, from the first release to the last end of any network: every
 arm of a family releases the same jobs in the same windows, so the energies are at equal work.
+
+In mixed-88 the second network runs back to back next to the periodic first one, a co-runner of the sweep
+that starts 3 s earlier and is stopped after it, its rows in r<k>_co1.csv. Its inferences inside a level's
+window count for that level, each released when it starts: wait 0, response its own time.
 """
 import csv
 import functools
@@ -62,8 +66,20 @@ def run_networks(prefix):
     """{network: periodic_jobs} of one run: <prefix>_<network>_latencies.csv, or <prefix>_latencies.csv
     named after its configuration (a solo run)."""
     run, cfg = os.path.basename(prefix), os.path.basename(os.path.dirname(prefix))
-    return {os.path.basename(f)[len(run) + 1:-len("_latencies.csv")] or cfg.split("-")[0]: periodic_jobs(f)
+    return {os.path.basename(f)[len(run) + 1:-len("_latencies.csv")] or nets_of(cfg)[0]: periodic_jobs(f)
             for f in sorted(glob.glob(prefix + "_*latencies.csv"))}
+
+
+def corunner_jobs(prefix):
+    """{network: [(start, end, gpu_ms)]} of the back-to-back co-runners of one run (mixed-88): the k-th
+    co-runner's rows, <prefix>_co<k>.csv, under the (k+1)-th network of the configuration; {} without."""
+    cfg, out = os.path.basename(os.path.dirname(prefix)), {}
+    for k, net in enumerate(nets_of(cfg)[1:], 1):
+        f = "%s_co%d.csv" % (prefix, k)
+        if os.path.exists(f):
+            out[net] = [(int(r["t_start_ns"]) / 1e9, int(r["t_end_ns"]) / 1e9, float(r["gpu_ms"]))
+                        for r in csv.DictReader(open(f)) if r["phase"] == "bench"]
+    return out
 
 
 def check(prefix):
@@ -113,12 +129,14 @@ def level_rows(fam):
                 continue
             power = G.power_log(pre + "_power.log")
             clock = clock_log(pre + "_power.log")
+            co = corunner_jobs(pre)
             for hz in sorted({h for jobs in nets.values() for h in jobs}):
                 t0 = min(j[0] for jobs in nets.values() for j in jobs.get(hz, []))
                 t1 = max(j[2] for jobs in nets.values() for j in jobs.get(hz, []))
                 clk = [c for t, c in clock if t0 <= t <= t1]
-                for net, jobs in nets.items():
-                    js = jobs.get(hz)
+                level = {net: jobs.get(hz) for net, jobs in nets.items()}
+                level.update({net: [(s, s, e, g) for s, e, g in js if t0 <= s and e <= t1] for net, js in co.items()})
+                for net, js in level.items():
                     if not js:
                         continue
                     resp = np.array([1e3 * (e - r) for r, s, e, g in js])
@@ -438,6 +456,17 @@ def selftest():
         assert sorted(nets["a"]) == [10.0, 20.0] and len(nets["a"][20.0]) == 3
         assert abs(nets["a"][10.0][1][0] - 100.1) < 1e-9
         check(p)
+        # a back-to-back co-runner, named second in the configuration, cut to the windows
+        open(p + "_co1.csv", "w").write("phase,index,image,prep_ms,wall_ms,gpu_ms,t_start_ns,t_end_ns\n"
+                                        "bench,0,x,0,1,3,99000000000,99500000000\n"
+                                        "bench,1,x,0,1,4,100050000000,100150000000\n")
+        os.rename(os.path.join(d, "cfg"), os.path.join(d, "a+b-x"))
+        p = os.path.join(d, "a+b-x", "r1")
+        assert corunner_jobs(p) == {"b": [(99.0, 99.5, 3.0), (100.05, 100.15, 4.0)]}
+        assert run_networks(p).keys() == {"a"}
+        os.rename(os.path.join(d, "a+b-x"), os.path.join(d, "cfg"))
+        p = os.path.join(d, "cfg", "r1")
+        os.remove(p + "_co1.csv")
         # an uneven release must fail the check
         open(p + "_a_latencies.csv", "w").write(hdr + "\n".join(rows[:2] + [rows[2].replace("100100000000", "100120000000")] + rows[3:]) + "\n")
         try:
