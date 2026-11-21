@@ -76,6 +76,16 @@ for r in $(seq 1 10); do
 done
 python3 analysis/periodic.py elpg-energy
 python3 analysis/periodic.py elpg
+
+# 9. With ELPG off, the reference from here on (root, after every boot:
+#    echo 0 > /sys/devices/platform/17000000.gpu/elpg_enable). The pairs of step 3 again (about 25 h);
+#    then one network periodic at 15, 30 or 60 Hz for 60 s next to one back to back, the six pairs in both
+#    directions, on 8+8, MPS default and no MPS (about 14 h); then the models with them
+POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-off-88 --only "^periodic-off-88_" --static-chunks 8 --runs 5
+python3 analysis/periodic.py periodic-off-88
+POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp mixed-88 --only "^mixed-88_" --static-chunks 8 --runs 5
+python3 analysis/periodic.py mixed-88
+python3 analysis/periodic.py tables
 ```
 
 The budgets come from the networks alone on the whole GPU in `../partition-sizes/` (energy-tenants).
