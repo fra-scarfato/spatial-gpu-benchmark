@@ -144,21 +144,24 @@ def measured(data):
     return rows
 
 
-# The periodic families whose tenants have fixed sizes: alone on a partition, or together (a static layout
-# puts the first-named network on the largest partition, as matrix.sh does; MPS default and no MPS give
-# every tenant the whole GPU). periodic-freq and periodic-clock change the clock, so they stay out.
-PERIODIC_ALONE = {"periodic-alone16": 16, "periodic-alone8": 8, "periodic-alone4": 4}
-PERIODIC_TOGETHER = ("periodic-88", "periodic-844", "periodic-4444")
+# The periodic families whose tenants have fixed sizes, measured with ELPG off (the reference from
+# 2026-11-19): a static layout puts the first-named network on the largest partition, as matrix.sh does;
+# MPS default and no MPS give every tenant the whole GPU. With ELPG off a network alone is as fast with
+# periodic requests as back to back, so the families alone (measured with ELPG on) stay out, and so do
+# periodic-freq and periodic-clock, which change the clock. In mixed-88 the first network is periodic and
+# the second back to back.
+PERIODIC_TOGETHER = ("periodic-off-88", "periodic-off-844", "periodic-off-4444", "mixed-88")
 STATIC_SIZES = {2: (8, 8), 3: (8, 4, 4), 4: (4, 4, 4, 4)}
 
 
 def periodic():
     """One row per family, configuration, level and tenant of the periodic families measured so far
-    (periodic.py's CSVs). mode: static (partitions), mpsdefault or nomps; release: sync, stag, or "-"
-    alone. every: the network gets a frame every that many ticks; RetinaNet every third, as matrix.sh's
-    per_cmd releases it (ponytail: a copy of that rule; read it from the CSV if it ever varies)."""
+    (periodic.py's CSVs). mode: static (partitions), mpsdefault or nomps; release: sync, stag, or
+    mixed-<the periodic network> (both directions of a mixed pair are the same configuration). every: the
+    network gets a frame every that many ticks, RetinaNet every third, as matrix.sh's per_cmd releases it
+    (ponytail: a copy of that rule; read it from the CSV if it ever varies); 0: back to back, no frames."""
     rows = []
-    for fam in tuple(PERIODIC_ALONE) + PERIODIC_TOGETHER:
+    for fam in PERIODIC_TOGETHER:
         path = os.path.join(C.AGG, "periodic-%s.csv" % fam)
         if not os.path.exists(path):
             continue          # not measured yet
@@ -167,16 +170,17 @@ def periodic():
             by.setdefault((r["config"], float(r["level_hz"]), r["network"]), []).append(r)
             runs.setdefault(r["config"], set()).add(r["run"])
         for (cfg, hz, net), rs in sorted(by.items()):
-            nets = cfg.split("-")[0].split("+")
-            if fam in PERIODIC_ALONE:
-                mode, release, sizes = "static", "-", [PERIODIC_ALONE[fam]]
+            nets, mixed = cfg.split("-")[0].split("+"), fam.startswith("mixed")
+            if mixed:       # <periodic>+<back to back>-<rate>-<mode>
+                mode, release = cfg.split("-")[2], "mixed-" + nets[0]
             else:
                 mode, release = cfg.split("-")[1:3]
-                sizes = STATIC_SIZES[len(nets)] if mode == "static" else [16] * len(nets)
+            sizes = STATIC_SIZES[len(nets)] if mode == "static" else [16] * len(nets)
             med = lambda k: st.median(float(r[k]) for r in rs)
             rows.append(dict(family=fam, mode=mode, release=release, config=key(list(zip(nets, sizes))),
                              rate_hz=hz, net=net, sms=sizes[nets.index(net)],
-                             every=3 if net == "retinanet" else 1, runs=len(runs[cfg]), reached=len(rs),
+                             every=0 if mixed and net != nets[0] else 3 if net == "retinanet" else 1,
+                             runs=len(runs[cfg]), reached=len(rs),
                              resp_p99_ms=med("resp_p99_ms"), gpu_p99_ms=med("gpu_p99_ms"),
                              wait_p99_ms=med("wait_p99_ms")))
     return rows
@@ -202,7 +206,6 @@ def main(outdir):
 def selftest():
     assert key([("b", 8), ("a", 12), ("a", 4)]) == "a@12+a@4+b@8"
     assert set(SIZES) - {16} <= set(POWER_ALONE) and set(POWER_ALONE) <= set(SIZES)
-    assert all(n in SIZES for n in PERIODIC_ALONE.values())
     assert all(sum(v) == 16 for v in STATIC_SIZES.values())
     print("  selftest passed")
 
