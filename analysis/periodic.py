@@ -322,12 +322,15 @@ def ensemble(pairs, const, config, i):
 
 def model_errors(nets, slowdown, fam, sms, releases, hz_ok, periodic_base, margin):
     """[(network, error)] of every tenant on `sms` SMs of the static configurations of fam, at the levels
-    hz_ok accepts that every network keeps up at. The prediction is base x (slowdown + margin), base the
+    hz_ok accepts that every network keeps up at; in mixed-88 the releases are "periodic" (the first network)
+    and "b2b" (the second, back to back). The prediction is base x (slowdown + margin), base the
     p99 alone on the same SMs back to back or periodic at the same level; the error, predicted minus
     measured p99 GPU time, is in points of the p99 alone back to back on those SMs."""
     m, out = medians(fam), []
     for (c, hz, net), x in sorted(m.items()):
         nets_c, (mode, rel) = nets_of(c), c.split("-")[1:3]
+        if fam.startswith("mixed"):     # <periodic>+<back to back>-<rate>-<mode>: the release is the role
+            mode, rel = c.split("-")[2], "periodic" if net == nets_c[0] else "b2b"
         if mode != "static" or rel not in releases or not hz_ok(hz) or not keeps_up(m, c, hz):
             continue
         config = list(zip(nets_c, SIZES[len(nets_c)]))
@@ -376,6 +379,20 @@ def table_models(nets, pairs, const, meas):
     measured = lambda config, i: meas[(key(config), config[i][0])] / nets[config[i]]["p99_ms"]
     show("measured slowdown back to back, no margin, 8+8",
          model_errors(nets, measured, "periodic-88", 8, ("sync", "stag"), light, False, 0.0))
+    # ELPG off (the reference from 2026-11-19), base back to back: 8 + 8 so far, the pairs and the mixed
+    # workloads, whose rates (15-60 Hz) are all light.
+    print("  ELPG off, up to %d Hz" % LIGHT)
+    off = (("periodic-off-88", "sync"), ("periodic-off-88", "stag"), ("mixed-88", "periodic"), ("mixed-88", "b2b"))
+    for name, model in (("L2", L2), ("Max", MAX)):
+        for fam, rel in off:
+            show("%s %s on 8, %s" % (name, fam, rel), model_errors(nets, model, fam, 8, (rel,), light, False, 0.03))
+    print("  ELPG off, from %d Hz" % BUSY)
+    for name, model in (("L2", L2), ("Max", MAX)):
+        show("%s periodic-off-88 on 8, sync+stag" % name,
+             model_errors(nets, model, "periodic-off-88", 8, ("sync", "stag"), busy, False, 0.03))
+    for name, model, margin in (("L2 + 9 points", L2, 0.09), ("measured slowdown back to back, no margin", measured, 0.0)):
+        for fam, rel in off:
+            show("%s, %s %s" % (name, fam, rel), model_errors(nets, model, fam, 8, (rel,), light, False, margin))
 
 
 def table_clock():
