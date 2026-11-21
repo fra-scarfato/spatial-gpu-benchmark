@@ -1036,6 +1036,7 @@ done
 #                     run, on 8+8 (static), MPS default and no MPS. No release phase: the back-to-back
 #                     network has no frames.
 #   periodic-off-88   periodic-88 with ELPG off. Not "periodic-88-...": --exp matches by prefix
+#   periodic-off-844, periodic-off-4444   periodic-844 and periodic-4444 with ELPG off
 mixed_co() { echo "$RUNNER --submit-threads 1 --dataset $DS --fixed 32 --allocation whole --net $(eng_of "$1"):100:$1 --min-inferences 100 --min-duration 600 --csv /dev/shm/fs-mixed-co-$1"; }
 for ma in $DEV; do
     for mb in $DEV; do
@@ -1059,4 +1060,30 @@ for pi in 0 1 2; do
             add "periodic-off-88_${pn}-nomps-$ps" "pair|off|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" "$po")|"
         done
     done
+done
+for pr in sync:0:0 stag:0.3333:0.6667; do
+    ps=${pr%%:*} po=${pr#*:}; po1=${po%%:*} po2=${po#*:}
+    for pt in $DEV; do
+        et_o=(); for et_c in $DEV; do [ "$et_c" = "$pt" ] || et_o+=("$et_c"); done
+        for et_p in 0:1 0:2 1:2; do
+            pa=${et_o[${et_p%:*}]} pb=${et_o[${et_p#*:}]}
+            add "periodic-off-844_${pt}+${pa}+${pb}-static-$ps" \
+                "pair|static|||$(per_cmd "$pt" 0)|$(per_cmd "$pa" "$po1");$(per_cmd "$pb" "$po2")|50:25:25"
+        done
+    done
+    for et_x in 3 2 1 0; do
+        et_o=(); for et_k in 0 1 2 3; do [ "$et_k" = "$et_x" ] || et_o+=("${et_dev[$et_k]}"); done
+        pn="${et_o[0]}+${et_o[1]}+${et_o[2]}"
+        pc="$(per_cmd "${et_o[0]}" 0)|$(per_cmd "${et_o[1]}" "$po1");$(per_cmd "${et_o[2]}" "$po2")"
+        add "periodic-off-844_${pn}-mpsdefault-$ps" "pair|on|||$pc|"
+        add "periodic-off-844_${pn}-nomps-$ps" "pair|off|||$pc|"
+    done
+done
+pn="${et_dev[0]}+${et_dev[1]}+${et_dev[2]}+${et_dev[3]}"
+for pr in sync:0:0:0 stag:0.25:0.5:0.75; do
+    ps=${pr%%:*} po=${pr#*:}; po1=${po%%:*} po=${po#*:}; po2=${po%%:*} po3=${po#*:}
+    pc="$(per_cmd "${et_dev[0]}" 0)|$(per_cmd "${et_dev[1]}" "$po1");$(per_cmd "${et_dev[2]}" "$po2");$(per_cmd "${et_dev[3]}" "$po3")"
+    add "periodic-off-4444_${pn}-static-$ps" "pair|static|||$pc|25:25:25:25"
+    add "periodic-off-4444_${pn}-mpsdefault-$ps" "pair|on|||$pc|"
+    add "periodic-off-4444_${pn}-nomps-$ps" "pair|off|||$pc|"
 done
