@@ -20,16 +20,28 @@ mps_alive() {
     [ -n "$out" ] && ! printf '%s' "$out" | grep -qi "cannot find"
 }
 
+# Our MPS daemon and servers, whether or not the pipe dir still exists: every process of this user
+# started with CUDA_MPS_PIPE_DIRECTORY=$MPS_PIPE in its environment.
+mps_pids() {
+    local p
+    for p in $(pgrep -u "$(id -u)" -f 'nvidia-cuda-mps-(control|server)'); do
+        tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qx "CUDA_MPS_PIPE_DIRECTORY=$MPS_PIPE" && echo $p
+    done
+}
+
 mps_stop() {
+    local left
     if mps_alive; then
         mps_ctl "quit" >/dev/null 2>&1 || true
         sleep 1
-        if mps_alive; then
-            echo "[sweep] WARNING: the MPS daemon did not shut down." >&2
-            echo "        It uses the private pipe dir $MPS_PIPE, so nobody" >&2
-            echo "        else is affected. Stop it manually with:" >&2
-            echo "          printf 'quit\\n' | CUDA_MPS_PIPE_DIRECTORY=$MPS_PIPE nvidia-cuda-mps-control" >&2
-        fi
+    fi
+    # quit fails while a client hangs, and cannot reach a daemon whose pipe dir is gone. Deleting the dir
+    # without stopping it would leave it running, unreachable, with its GPU context: kill it instead.
+    left=$(mps_pids)
+    if [ -n "$left" ]; then
+        echo "[sweep] the MPS daemon did not quit: killing" $left >&2
+        kill $left 2>/dev/null; sleep 2
+        left=$(mps_pids); [ -n "$left" ] && { kill -9 $left 2>/dev/null; sleep 1; }
     fi
     # Recreate the pipe and log dirs as well, so the next start begins from a
     # clean slate rather than inheriting a stale socket.
@@ -156,4 +168,5 @@ mps_remove_partitions() {
     fi
 }
 
-cleanup() { mps_stop; }
+# A dry run touches nothing, MPS included: the pipe dir is shared with any sweep of ours that is running.
+cleanup() { [ "${DRY:-0}" = 1 ] || mps_stop; }
