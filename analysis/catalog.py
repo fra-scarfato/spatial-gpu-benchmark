@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """catalog.py - what an admission controller knows about the networks, exported for the simulator.
 
-    python3 analysis/catalog.py [outdir]    write the five catalog-*.csv (default bench/aggregate)
+    python3 analysis/catalog.py [outdir]    write the six catalog-*.csv (default bench/aggregate)
     python3 analysis/catalog.py selftest
 
 The admission-controller simulator lives in its own repository and reads only these files. The line
-between measuring and fitting (this repository) and deciding (the simulator) is five CSVs, whose sha256
+between measuring and fitting (this repository) and deciding (the simulator) is six CSVs, whose sha256
 the simulator records with this repository's commit. Nothing is fitted here: every number is a model's
 input or output, or a measurement, already in this repository, read through the functions that made
 the thesis tables.
@@ -26,6 +26,9 @@ the thesis tables.
   catalog-periodic.csv   every tenant of every periodic configuration at every load level: medians
                          over the runs of its p99 response, GPU time and wait, and how many runs
                          reached the level (a network that falls behind stops before the last levels)
+  catalog-shared.csv     every network of every set run back to back on the unpartitioned GPU, under
+                         MPS default and without MPS: its p99 (ms) while all the networks of the set
+                         run, the median over the runs, and the inferences behind it
 
 Sources. Per size: the geometry campaign's alone rows at 4-12 SMs (geometry.ALONE), the final check's
 at 2 and 14 (geometry.CHECK_ALONE), energy-alone-16 on 16. L is scaled within its own session
@@ -44,9 +47,12 @@ against, which gives back the p99 it was computed from. A configuration measured
 from either side; an 8 + 8 pair, whose two tenants are the targets of two runs) has a row per
 measurement, and the simulator decides how to combine them.
 
-ponytail: FP16 networks only, since INT8 was profiled at 8 SMs only. energy-tenants is left out of the
-measured set: its p99 needs the raw rows of the common window (geometry.p99_together), and the
-simulator's first version does without it.
+Shared GPU. The tenants families on the unpartitioned GPU (Section sec:stress-tenants) give each
+network's p99 over the window where every network of the set runs (geometry.p99_together), as the
+ratio to its p99 alone on 16 SMs in the same session; times that alone p99 it is the p99 in ms again.
+
+ponytail: FP16 networks only, since INT8 was profiled at 8 SMs only. The static layouts of energy-tenants
+(8+8, 8+4+4, 4+4+4+4) are still not exported: only its runs on the shared GPU are.
 """
 import csv
 import importlib
@@ -186,6 +192,27 @@ def periodic():
     return rows
 
 
+# The sets of the four development networks back to back on the unpartitioned GPU, and the family of the
+# alone runs each is set against: energy-tenants-nomps has none of its own and takes those of
+# energy-tenants-mpsdefault, measured in the same session (as geometry.py tenants does).
+SHARED = {"mpsdefault": ("energy-tenants-mpsdefault", "energy-tenants-mpsdefault"),
+          "nomps": ("energy-tenants-nomps", "energy-tenants-mpsdefault")}
+
+
+def shared():
+    """One row per sharing mode, set and network of the shared-GPU tenants runs: the network's p99 (ms)
+    while every network of the set runs, the median over the runs, and how many inferences it completed
+    in that window (RetinaNet's are few: the others finish early). Every tenant has the 16 SMs."""
+    rows = []
+    for mode, (fam, alone_fam) in SHARED.items():
+        alone = G.tenants_alone(alone_fam)
+        for cfg, (_, _, _, _, p99) in sorted(G.tenants_groups(fam, alone).items()):
+            for net, (ratio, n) in sorted(p99.items()):
+                rows.append(dict(mode=mode, config=key([(x, 16) for x in cfg.split("+")]), net=net, sms=16,
+                                 p99_ms=ratio * alone[net][2], inferences=n))
+    return rows
+
+
 def write(path, rows):
     """rows to a CSV, floats to 7 significant digits: more than any input is known to."""
     with open(path, "w", newline="") as f:
@@ -199,7 +226,7 @@ def main(outdir):
     data, by = A.load(P.BENCH), G.power_rows()
     for name, rows in (("networks", networks(data, by)), ("pairs88", pairs88(data)),
                        ("constants", constants(data, by)), ("measured", measured(data)),
-                       ("periodic", periodic())):
+                       ("periodic", periodic()), ("shared", shared())):
         write(os.path.join(outdir, "catalog-%s.csv" % name), rows)
 
 
