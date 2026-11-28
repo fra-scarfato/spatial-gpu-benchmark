@@ -20,7 +20,8 @@ the thesis tables.
   catalog-pairs88.csv    one row per ordered pair on 8 + 8: the raw p99 slowdowns of Smooth, Temporal
                          and L2, the members of the conservative ensemble
   catalog-constants.csv  the L2 coefficients b0 b1, the dispatch growth g, the ensemble's frozen
-                         corrections, the constant baseline's slowdown, the energy model's B and u
+                         corrections, the constant baseline's slowdown, the energy model's B and u, and
+                         P0, the idle power of its periodic form (periodic.py idle_power, ELPG off)
   catalog-measured.csv   every tenant of every measured configuration with its p99 (ms): the ground
                          truth the simulator scores its decisions against
   catalog-periodic.csv   every tenant of every periodic configuration at every load level: medians
@@ -63,6 +64,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geometry as G   # noqa: E402
 E = importlib.import_module("ensemble")
+PER = importlib.import_module("periodic")
 C, A, P = G.C, G.A, G.P
 
 SIZES = (2, 4, 6, 8, 10, 12, 14, 16)
@@ -116,14 +118,15 @@ def pairs88(data):
     return rows
 
 
-def constants(data, by):
+def constants(data, by, nets):
     pairs = C.measured(data)
     shift = E.frozen_shift(pairs, C.profile(data))
     b, m = G.coefficients(), G.energy_fit(by)
     return [dict(name=k, value=v) for k, v in (
         ("b0", b[0]), ("b1", b[1]), ("g", G.dispatch_growth(data)),
         ("shift_smooth", shift["Smooth"]), ("shift_temporal", shift["Temporal"]), ("shift_l2", shift["L2"]),
-        ("constant", st.mean(r[2] for r in pairs)), ("B", m["B"]), ("u1", m["u"][1]), ("u2", m["u"][2]))]
+        ("constant", st.mean(r[2] for r in pairs)), ("B", m["B"]), ("u1", m["u"][1]), ("u2", m["u"][2]),
+        ("P0", PER.idle_power(*({r["net"]: r[k] for r in nets if r["sms"] == 16} for k in ("rate", "W")))))]
 
 
 def measured(data):
@@ -224,8 +227,9 @@ def write(path, rows):
 
 def main(outdir):
     data, by = A.load(P.BENCH), G.power_rows()
-    for name, rows in (("networks", networks(data, by)), ("pairs88", pairs88(data)),
-                       ("constants", constants(data, by)), ("measured", measured(data)),
+    nets = networks(data, by)
+    for name, rows in (("networks", nets), ("pairs88", pairs88(data)),
+                       ("constants", constants(data, by, nets)), ("measured", measured(data)),
                        ("periodic", periodic()), ("shared", shared())):
         write(os.path.join(outdir, "catalog-%s.csv" % name), rows)
 

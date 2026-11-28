@@ -11,6 +11,10 @@
     python3 analysis/periodic.py elpg             the GPU power gating (ELPG) off against on: MobileNet
                                                   alone at every rate, and the energy campaign (after
                                                   periodic.py periodic-elpg and elpg-energy)
+    python3 analysis/periodic.py energy-model     the energy model with periodic requests, ELPG off: its
+                                                  idle power, its error on every level, and the choice
+                                                  of the cheapest configuration (after the ELPG-off
+                                                  families, elpg-energy and catalog.py)
     python3 analysis/periodic.py check <prefix>   the structure of one run (the queues' smoke step)
     python3 analysis/periodic.py selftest
 
@@ -448,6 +452,133 @@ def table_elpg_energy():
             med(off, "W"), med(on, "W"), st.median(ratio), min(ratio), max(ratio), len(ratio)))
 
 
+# ------------------------------------------------------------------ the energy model with periodic requests
+#
+# The additive model (geometry.py energy-model, sec:stress-energy-model) has every network busy all the time:
+# P = sum_i W_i - (k - 1) B. With periodic requests network i is busy for the share b_i = f_i / r_i(n_i) of
+# the time, f_i its frames per second and r_i(n_i) its inferences per second alone on its SMs (b_i = 1 back
+# to back), and in between the module draws its idle power P0:
+#
+#     P = P0 + sum_i b_i (W_i - P0) - (B - P0) O
+#
+# the time average of the instants when the module is idle (P0), runs one network (W_i), or runs several
+# (the sum of their W_i minus B for each beyond the first). O is the mean number of networks busy beyond the
+# first, from the release pattern over one cycle of three ticks (RetinaNet gets every third), each burst
+# lasting 1 / r_i, with no queue and no slowdown. All busy (b_i = 1, O = k - 1) gives back the additive model.
+# Every input is the additive model's (catalog-networks, B) except P0, fitted on the networks alone with ELPG
+# off (the off arm of elpg-energy): the 1 s pauses between rates do not show it, since a pause reads within
+# about 0.2 W of the rate before it. With ELPG on the idle GPU is gated, another P0: ELPG-off families only.
+# Checklist: the simulator's energy.periodic_power is the same equation; a change here goes there too.
+ENERGY_FAMS = ("periodic-off-88", "periodic-off-844", "periodic-off-4444", "mixed-88")
+
+
+def idle_power(rate16, w16):
+    """P0 (W): the least squares fit of P = P0 + b (W - P0) on the off arm of elpg-energy, each network alone
+    on 16 SMs at each rate; P the median over the runs of the rate's power, b = Hz / the rate alone (rate16),
+    W its power alone back to back (w16), both {network: value}."""
+    by = {}
+    for r in csv.DictReader(open(os.path.join(G.C.AGG, "periodic-elpg-energy.csv"))):
+        if r["config"].endswith("-off"):
+            by.setdefault((r["network"], float(r["level_hz"])), []).append(float(r["level_J"]) / float(r["level_s"]))
+    pts = [(hz / rate16[n], w16[n], st.median(v)) for (n, hz), v in by.items()]
+    return sum((p - b * w) * (1 - b) for b, w, p in pts) / sum((1 - b) ** 2 for b, w, p in pts)
+
+
+def overlap(bursts, cycle):
+    """The mean number of bursts beyond the first that run at the same time, over a cycle (s); bursts
+    [(start, length)], a burst past the end of the cycle wrapping to its start."""
+    ev = []
+    for s, d in bursts:
+        s, d = s % cycle, min(d, cycle)
+        ev += [(s, 1), (s + d, -1)] if s + d <= cycle else [(s, 1), (cycle, -1), (0.0, 1), (s + d - cycle, -1)]
+    n = last = o = 0.0
+    for t, x in sorted(ev):
+        o += max(0.0, n - 1) * (t - last)
+        n, last = n + x, t
+    return o / cycle
+
+
+def periodic_power(nets, B, p0, tenants, hz, rel):
+    """Predicted power (W) of the module: tenants [(net, SMs, every)], every the ticks between two frames
+    (RetinaNet 3) or 0 back to back; hz the tick rate; rel sync (frames released together) or stag (spread
+    evenly over the period, in the tenants' order). nets {(net, SMs): catalog row with rate and W}."""
+    period, cycle = 1.0 / hz, 3.0 / hz
+    bursts, p = [], p0
+    for i, (net, n, every) in enumerate(tenants):
+        rate, w = nets[(net, n)]["rate"], nets[(net, n)]["W"]
+        if every == 0:
+            bursts.append((0.0, cycle))
+            b = 1.0
+        else:
+            offset = i * period / len(tenants) if rel == "stag" else 0.0
+            bursts += [(k * period + offset, 1.0 / rate) for k in range(0, 3, every)]
+            b = hz / every / rate
+        p += b * (w - p0)
+    return p - (B - p0) * overlap(bursts, cycle)
+
+
+def level_power(fam):
+    """{(config, Hz): median over the runs of the level's power (W)}, at the levels every network keeps up."""
+    m, rows = medians(fam), {}
+    for r in csv.DictReader(open(os.path.join(G.C.AGG, "periodic-%s.csv" % fam))):
+        rows.setdefault((r["config"], float(r["level_hz"]), r["run"]), float(r["level_J"]) / float(r["level_s"]))
+    out = {}
+    for (cfg, hz, _), w in rows.items():
+        if keeps_up(m, cfg, hz):
+            out.setdefault((cfg, hz), []).append(w)
+    return {k: st.median(v) for k, v in out.items()}
+
+
+def energy_model_tables(nets, const):
+    """tab:stress-periodic-energy-model and tab:stress-periodic-energy-choice."""
+    p0 = idle_power({n: nets[(n, 16)]["rate"] for n in NETS}, {n: nets[(n, 16)]["W"] for n in NETS})
+    print("\nenergy model with periodic requests, ELPG off: P0 %.2f W (fitted on elpg-energy, off arm), B %.2f W"
+          % (p0, const["B"]))
+
+    def predict(fam, cfg):
+        nets_c, mode = nets_of(cfg), cfg.split("-")[2] if fam == "mixed-88" else cfg.split("-")[1]
+        sizes = SIZES[len(nets_c)] if mode == "static" else [16] * len(nets_c)
+        rel = "sync" if fam == "mixed-88" else cfg.split("-")[2]
+        every = [0 if fam == "mixed-88" and i == 1 else 3 if n == "retinanet" else 1 for i, n in enumerate(nets_c)]
+        return mode, rel, lambda hz: periodic_power(nets, const["B"], p0, list(zip(nets_c, sizes, every)), hz, rel)
+
+    print("model (tab:stress-periodic-energy-model): (predicted - measured) / measured power per level, %; n,"
+          " mean, mean |e|, max |e|, levels over 5 %")
+    meas, groups = {}, {}
+    for fam in ENERGY_FAMS:
+        for (cfg, hz), w in level_power(fam).items():
+            mode, rel, f = predict(fam, cfg)
+            meas[(fam, cfg, hz)] = w
+            groups.setdefault((fam, mode, "mixed" if fam == "mixed-88" else rel), []).append(100 * (f(hz) / w - 1))
+    for k, e in sorted(groups.items()):
+        print("  %-18s %-10s %-6s %4d %+6.1f %5.1f %5.1f %4d" % (*k, len(e), st.mean(e), st.mean(map(abs, e)),
+                                                             max(map(abs, e)), sum(abs(x) > 5 for x in e)))
+    e = [x for v in groups.values() for x in v]
+    print("  all %d levels: mean %+.1f, mean |e| %.1f, max |e| %.1f, over 5 %%: %d" % (
+        len(e), st.mean(e), st.mean(map(abs, e)), max(map(abs, e)), sum(abs(x) > 5 for x in e)))
+
+    print("choice (tab:stress-periodic-energy-choice): per set, frames and level where every configuration keeps"
+          " up, the least predicted against the least measured: cases, right, extra energy of the pick median /"
+          " max %, spread median / max %")
+    sets = {}
+    for (fam, cfg, hz), w in meas.items():
+        if fam != "mixed-88":
+            sets.setdefault((fam, frozenset(nets_of(cfg)), cfg.split("-")[2]), {}).setdefault(cfg, {})[hz] = w
+    res = {}
+    for (fam, _, rel), cfgs in sets.items():
+        for hz in sorted({h for v in cfgs.values() for h in v}):
+            if len(cfgs) < 2 or not all(hz in v for v in cfgs.values()):
+                continue
+            pick = min(cfgs, key=lambda c: predict(fam, c)[2](hz))
+            best, worst = min(v[hz] for v in cfgs.values()), max(v[hz] for v in cfgs.values())
+            res.setdefault((fam, rel), []).append((cfgs[pick][hz] == best, 100 * (cfgs[pick][hz] / best - 1),
+                                                   100 * (worst / best - 1)))
+    for k, v in sorted(res.items()):
+        x, sp = [r[1] for r in v], [r[2] for r in v]
+        print("  %-18s %-5s %4d %4d   %4.1f / %4.1f   %4.1f / %4.1f" % (*k, len(v), sum(r[0] for r in v),
+                                                                      st.median(x), max(x), st.median(sp), max(sp)))
+
+
 def tables():
     nets, pairs, const, meas = catalog()
     table_alone(nets)
@@ -455,6 +586,7 @@ def tables():
     table_p99()
     table_models(nets, pairs, const, meas)
     table_clock()
+    energy_model_tables(nets, const)
 
 
 def selftest():
@@ -495,6 +627,13 @@ def selftest():
             "uptime_s a b c d e f gpu_hz gpu_mC\n100.0 5000 2000 0 0 0 0 1300500000 45000\n100.2 5000 2000 0 0 0 0 816000000 45000\n")
         assert clock_log(os.path.join(d, "r1_power.log")) == [(100.0, 1300500000.0), (100.2, 816000000.0)]
         assert len(G.power_log(os.path.join(d, "r1_power.log"))) == 2      # nine columns still read
+    # The energy model. a: 100 inferences/s at 30 W, b: 50/s at 40 W; B 16, P0 12. Back to back it is the
+    # additive model, 30 + 40 - 16; at 10 Hz a is busy 0.1 and b 0.2: 12 + 0.1 x 18 + 0.2 x 28 = 19.4
+    # staggered, and synchronized the 10 ms of a overlap b's 20 ms every 100 ms, O = 0.1: 19.4 - 4 x 0.1
+    assert abs(overlap([(0.0, 0.5), (0.0, 0.25)], 1.0) - 0.25) < 1e-12 and overlap([(0.9, 0.2)], 1.0) == 0.0
+    nt = {("a", 8): dict(rate=100.0, W=30.0), ("b", 8): dict(rate=50.0, W=40.0)}
+    pw = lambda every, rel: periodic_power(nt, 16.0, 12.0, [("a", 8, every), ("b", 8, every)], 10.0, rel)
+    assert abs(pw(0, "sync") - 54.0) < 1e-9 and abs(pw(1, "stag") - 19.4) < 1e-9 and abs(pw(1, "sync") - 19.0) < 1e-9
     print("  selftest passed")
 
 
@@ -503,6 +642,9 @@ if __name__ == "__main__":
         selftest()
     elif len(sys.argv) == 2 and sys.argv[1] == "tables":
         tables()
+    elif len(sys.argv) == 2 and sys.argv[1] == "energy-model":
+        nets, _, const, _ = catalog()
+        energy_model_tables(nets, const)
     elif len(sys.argv) == 2 and sys.argv[1] == "elpg":
         table_elpg()
         table_elpg_energy()
