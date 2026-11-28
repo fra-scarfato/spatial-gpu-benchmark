@@ -1037,6 +1037,9 @@ done
 #                     network has no frames.
 #   periodic-off-88   periodic-88 with ELPG off. Not "periodic-88-...": --exp matches by prefix
 #   periodic-off-844, periodic-off-4444   periodic-844 and periodic-4444 with ELPG off
+#   periodic-off-clock  periodic-freq and periodic-clock with ELPG off, in one family: the two pairs on 8+8,
+#                     MPS default and no MPS at the three clocks (GPU_FREQ), all in one session, so 8+8
+#                     at 1300.5 MHz is the energy reference of every arm
 mixed_co() { echo "$RUNNER --submit-threads 1 --dataset $DS --fixed 32 --allocation whole --net $(eng_of "$1"):100:$1 --min-inferences 100 --min-duration 600 --csv /dev/shm/fs-mixed-co-$1"; }
 for ma in $DEV; do
     for mb in $DEV; do
@@ -1086,4 +1089,12 @@ for pr in sync:0:0:0 stag:0.25:0.5:0.75; do
     add "periodic-off-4444_${pn}-static-$ps" "pair|static|||$pc|25:25:25:25"
     add "periodic-off-4444_${pn}-mpsdefault-$ps" "pair|on|||$pc|"
     add "periodic-off-4444_${pn}-nomps-$ps" "pair|off|||$pc|"
+done
+for pf in 1300 816 612; do
+    for pp in resnet:inception mobilenet:retinanet; do
+        pa=${pp%%:*} pb=${pp#*:}
+        add "periodic-off-clock_${pa}+${pb}-static-f$pf" "pair|static|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" 0)|50"
+        add "periodic-off-clock_${pa}+${pb}-mpsdefault-f$pf" "pair|on|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" 0)|"
+        add "periodic-off-clock_${pa}+${pb}-nomps-f$pf" "pair|off|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" 0)|"
+    done
 done

@@ -403,7 +403,7 @@ def table_clock():
     print("\nclock (tab:stress-periodic-clock): energy over 8+8 at 1300.5 MHz of the same family (session), at the"
           " levels every configuration of the pair in that family keeps up at; median (range)")
     for pair in ("resnet+inception", "mobilenet+retinanet"):
-        for fam in ("periodic-freq", "periodic-clock"):
+        for fam in ("periodic-freq", "periodic-clock", "periodic-off-clock"):
             m = medians(fam)
             cfgs = sorted({c for c, _, _ in m if c.startswith(pair + "-")})
             ref = pair + "-static-f1300"

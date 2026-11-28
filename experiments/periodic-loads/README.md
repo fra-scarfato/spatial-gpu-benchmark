@@ -86,6 +86,17 @@ python3 analysis/periodic.py periodic-off-88
 POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp mixed-88 --only "^mixed-88_" --static-chunks 8 --runs 5
 python3 analysis/periodic.py mixed-88
 python3 analysis/periodic.py tables
+
+# 10. With ELPG off, the two pairs of steps 2 and 5 at the three clocks, on 8+8, MPS default and no MPS
+#     (about 4 h per clock). Run all of it in one session: energies of different sessions are not compared.
+for F in 1300500000:1300 816000000:816 612000000:612; do
+    sudo ./measure/gpu-freq.sh ${F%%:*}
+    GPU_FREQ=${F%%:*} POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-off-clock \
+        --only "^periodic-off-clock_.*-f${F#*:}$" --static-chunks 8 --runs 5
+done
+sudo jetson_clocks
+python3 analysis/periodic.py periodic-off-clock
+python3 analysis/periodic.py tables
 ```
 
 The budgets come from the networks alone on the whole GPU in `../partition-sizes/` (energy-tenants).
