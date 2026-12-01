@@ -40,7 +40,7 @@ VIT = $(MODELS)/vit-base-patch16-224
 RN  = $(MODELS)/retinanet-9
 EFF = $(MODELS)/efficientnet_b0
 
-.PHONY: all mobile resnet inception vit retinanet efficientnet int8 census clean
+.PHONY: all mobile resnet inception vit retinanet efficientnet int8 fp32 census clean
 
 all: mobile resnet inception vit retinanet efficientnet int8
 
@@ -87,6 +87,14 @@ retinanet:
 # and the checksum.
 efficientnet:
 	$(TRTEXEC) --onnx=$(EFF)/efficientnet_b0_Opset17.onnx $(FP16) --saveEngine=$(EFF)/engine/efficientnet_b0.engine > $(EFF)/engine/efficientnet_b0.buildlog 2>&1
+
+# FP32 versions of the four networks (the professor, 2026-12-01): the reference of their inference accuracy,
+# the same trtexec without --fp16. Never timed and not in "all": only measure/accuracy.py reads them.
+fp32:
+	for m in $(MB)/mobilenetv2-12 $(RS)/resnet50-v2-7 $(INC)/inception_v3 $(RN)/retinanet-9; do \
+		d=$$(dirname $$m); n=$$(basename $$m); \
+		$(TRTEXEC) --onnx=$$m.onnx --saveEngine=$$d/engine/$$n-fp32.engine > $$d/engine/$$n-fp32.buildlog 2>&1 || exit 1; \
+	done
 
 # INT8 versions of the four networks (2026-10-13): new workloads for the validation, with
 # less memory traffic and other kernels, and the start of the quantization work. INT8 is

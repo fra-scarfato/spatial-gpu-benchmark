@@ -59,8 +59,10 @@ def images(sl):
     return [os.path.join(DS, f) for f in sorted(os.listdir(DS))[sl]]
 
 
-def preprocess(path, height, width):
-    """The runner's inputs::preprocess, step for step, in float32 like the C++ (1 x 3 x H x W)."""
+def preprocess(path, height, width, mean=MEAN, std=STD):
+    """The runner's inputs::preprocess, step for step, in float32 like the C++ (1 x 3 x H x W). mean and std:
+    the normalization, ImageNet's as the runner's; measure/accuracy.py passes 0 and 1 for a model that takes
+    the [0, 1] range."""
     img = cv2.imread(path)
     h, w = img.shape[:2]
     target = (min(height, width) * RESIZE_SHORT + IMAGE_SIZE // 2) // IMAGE_SIZE
@@ -69,7 +71,7 @@ def preprocess(path, height, width):
     img = cv2.resize(img, (int(np.float32(w) * scale), int(np.float32(h) * scale)))
     y0, x0 = (img.shape[0] - height) // 2, (img.shape[1] - width) // 2
     img = cv2.cvtColor(img[y0:y0 + height, x0:x0 + width], cv2.COLOR_BGR2RGB).astype(np.float32) / 255
-    return np.ascontiguousarray(((img - MEAN) / STD).transpose(2, 0, 1)[None])
+    return np.ascontiguousarray(((img - mean) / std).transpose(2, 0, 1)[None])
 
 
 class Calibrator(trt.IInt8EntropyCalibrator2):
