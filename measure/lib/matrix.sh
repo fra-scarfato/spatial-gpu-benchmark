@@ -1173,3 +1173,51 @@ for pp in mobilenet:retinanet resnet:retinanet resnet:inception; do
             "itf|static|||$(per_one "$jn" 30 60)|$(per_one "$jr" 30 120) --fixed 32 --csv /dev/shm/fs-join-co-$jr|50:50"
     done
 done
+
+# The Energy Saving profile (the professor, 2026-12-01: two or three static GPU clocks, ELPG off, the controller
+# optimizing SMs and energy within the chosen one; the user chose 1300.5 MHz, Performance, and 816 MHz, Energy
+# Saving): what the admission controller needs at 816 MHz for the four development networks, and the runs that
+# judge its decisions there (16 and 8+8). Run with GPU_FREQ=816000000 after root locks the clock, except the
+# -f1300 anchors (GPU_FREQ=1300500000): the alone rows of the catalog again at the maximum clock in the same
+# session, to bound the drift between sessions of the power and rate the profiles are compared with.
+#   clock-alone        each network alone back to back on 2-16 SMs (p99, rate, power: the profile, and L and
+#                      p scaled as at 1300.5 MHz, geometry.inputs), and on 8 and 16 SMs at 1300.5 MHz
+#   clock-pairs        the 12 ordered pairs on 8+8 back to back, the co-runner's rows kept (the counter model's
+#                      check at 816 MHz; B and u_1 of the energy model)
+#   clock-idle         MobileNet and ResNet alone on 16 SMs at 30, 120 and 480 Hz for 60 s (P0, as elpg-energy)
+#   periodic-off-816   the six pairs on 8+8 with synchronized frames up the ladder (as periodic-off-88 sync)
+#   mixed-816          one network periodic at 15, 30 or 60 Hz next to one back to back on 8+8 (as mixed-88)
+for t in $DEV; do
+    for n in 2 4 6 8 10 12 14 16; do
+        sh=$(share_of $n); [ $n = 16 ] && sh="100:"
+        add "clock-alone_${t}-alone$(printf %02d $n)-f816" "solo|static|||$(et_cmd "$t")||$sh"
+    done
+    add "clock-alone_${t}-alone08-f1300" "solo|static|||$(et_cmd "$t")||50"
+    add "clock-alone_${t}-alone16-f1300" "solo|static|||$(et_cmd "$t")||100:"
+    for c in $DEV; do
+        [ "$c" = "$t" ] && continue
+        add "clock-pairs_${t}+${c}" "itf|static|||$(et_cmd "$t")|$(geo_co "$c" "$(eng_of "$c")")|50:50"
+    done
+done
+for pt in mobilenet resnet; do
+    for eh in 30 120 480; do
+        add "clock-idle_${pt}-${eh}hz" \
+            "solo|static|||$(et_cmd "$pt") --levels $eh --jobs-per-level $((eh * 60)) --every 1 --offset-frac 0||100:"
+    done
+done
+for pi in 0 1 2; do
+    for pj in $(seq $((pi + 1)) 3); do
+        pa=${et_dev[$pi]} pb=${et_dev[$pj]}
+        add "periodic-off-816_${pa}+${pb}-static-sync" "pair|static|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" 0)|50"
+    done
+done
+for ma in $DEV; do
+    for mb in $DEV; do
+        [ "$ma" = "$mb" ] && continue
+        me=1; [ "$ma" = retinanet ] && me=3
+        for mh in 15 30 60; do
+            add "mixed-816_${ma}+${mb}-${mh}hz-static" \
+                "itf|static|||$(et_cmd "$ma") --levels $mh --jobs-per-level $((mh * 60)) --every $me --offset-frac 0|$(mixed_co "$mb")|50:50"
+        done
+    done
+done

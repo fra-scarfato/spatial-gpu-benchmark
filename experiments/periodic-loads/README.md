@@ -115,6 +115,21 @@ for f in mixed-split periodic-off-split periodic-off-phase periodic-off-rates pe
 done
 python3 analysis/catalog.py
 python3 analysis/periodic.py tables
+
+# 12. The Energy Saving profile at 816 MHz, ELPG off (the professor, 2026-12-01; about 12 h, one session): the
+#     alone anchors at the maximum clock first, then at 816 MHz each network alone on every size, the pairs
+#     on 8+8 back to back, the idle power, the pairs with synchronized frames and the mixed pairs
+GPU_FREQ=1300500000 POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp clock-alone --only "^clock-alone_.*-f1300$" \
+    --static-chunks 8 --runs 5
+sudo ./measure/gpu-freq.sh 816000000
+GPU_FREQ=816000000 POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp clock-alone --only "^clock-alone_.*-f816$" \
+    --static-chunks 8 --runs 5
+for F in clock-pairs clock-idle periodic-off-816 mixed-816; do
+    GPU_FREQ=816000000 POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp $F --only "^${F}_" --static-chunks 8 --runs 5
+done
+sudo ./measure/gpu-freq.sh 1300500000
+python3 analysis/periodic.py periodic-off-816
+python3 analysis/periodic.py mixed-816
 ```
 
 The budgets come from the networks alone on the whole GPU in `../partition-sizes/` (energy-tenants).
