@@ -4,7 +4,8 @@
     python3 analysis/periodic.py <family>         per configuration and load level: each network's p99 GPU
                                                   time, response and wait, the miss share, the energy and
                                                   the GPU clock of the level; the highest level all the
-                                                  networks sustain, per gamma
+                                                  networks sustain, per gamma, on the p99 GPU time and
+                                                  on the p99 response
     python3 analysis/periodic.py tables           the summaries of sec:stress-periodic across families:
                                                   alone by size, energy, p99 at 30 Hz, the models, the
                                                   clock (after every family and catalog.py)
@@ -27,10 +28,15 @@ Every job has a release, a start and an end on CLOCK_MONOTONIC and a GPU time on
     GPU time = gpu_ms            the inference itself, slowed by the other networks
 
 No job is ever dropped, so the deadline is applied here, at any value. Each network's budget is
-D = gamma x its p99 alone on the whole GPU, back to back (the alone runs of energy-tenants), the same at
-every level. A level passes when, for every network, the median over the runs of the p99 response is
-within D; the highest level a configuration sustains is the last one before the first that fails (a
-level a network never reached, because it stopped on overload, fails). The miss share (jobs over D) and
+D = gamma x its p99 GPU time alone on the whole GPU, back to back (the alone runs of energy-tenants), the
+same at every level. The deadline is on the p99 GPU time (the professor, 2026-12-01: the work is about GPU
+interference, and nothing here optimizes the CPU side). A level passes when, for every network, the median
+over the runs of the p99 GPU time is within D and the network keeps up: the median p99 wait stays below
+WAIT_MS, since a network falling behind grows a queue while its GPU time may still look fine. The p99
+response, the GPU time plus the wait and the host's work around the inference, is the complementary
+metric: its median within D, with no wait rule, since a queue already shows in it. The highest level a
+configuration sustains is the last one before the first that fails (a level a network never reached,
+because it stopped on overload, fails). The miss share (jobs over D) and
 the stretching it implies are the metrics of Zahaf et al., RTNS 2026, Section 8.2. The energy of a level
 is the rails integrated over its window, from the first release to the last end of any network: every
 arm of a family releases the same jobs in the same windows, so the energies are at equal work.
@@ -52,6 +58,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geometry as G
 
 GAMMAS = (2, 3, 5)      # the budgets shown; the thesis's gamma is the user's and the professor's choice
+WAIT_MS = 1.0           # a network keeps up at a level while its median p99 wait stays below this
 
 
 def periodic_jobs(path):
@@ -157,6 +164,13 @@ def level_rows(fam):
     return rows, c99
 
 
+def level_passes(med, nets, D):
+    """Does every network meet its budget D[net] at a level? {"gpu": on the p99 GPU time, keeping up,
+    "resp": on the p99 response}, med(net, column) being the median over the runs of that column."""
+    return dict(gpu=all(med(n, "wait_p99_ms") < WAIT_MS and med(n, "gpu_p99_ms") <= D[n] for n in nets),
+                resp=all(med(n, "resp_p99_ms") <= D[n] for n in nets))
+
+
 def cmd_family(fam):
     rows, c99 = level_rows(fam)
     G.write("periodic-%s.csv" % fam, rows)
@@ -169,7 +183,7 @@ def cmd_family(fam):
         nets = sorted({n for lv in levels.values() for n in lv})
         runs = len({r["run"] for r in rows if r["config"] == cfg})
         print("\n%s (%d runs): per network p99 GPU / response / wait (ms), medians of the runs; level energy, clock" % (cfg, runs))
-        ok_until = {g: None for g in GAMMAS}
+        ok_until = {(k, g): None for k in ("gpu", "resp") for g in GAMMAS}
         failed = set()
         for hz in sorted(levels):
             lv = levels[hz]
@@ -182,14 +196,16 @@ def cmd_family(fam):
             clock = "%.1f-%.1f MHz" % (min(r["clk_min_MHz"] for r in clk), max(r["clk_max_MHz"] for r in clk)) if clk else "clock ?"
             complete = all(n in lv and len(lv[n]) == runs for n in nets)
             for g in GAMMAS:
-                ok = complete and all(med(n, "resp_p99_ms") <= g * c99[n] for n in nets)
-                if ok and g not in failed:
-                    ok_until[g] = hz
-                elif not ok:
-                    failed.add(g)
+                passes = level_passes(med, nets, {n: g * c99[n] for n in nets}) if complete else {}
+                for k in ("gpu", "resp"):
+                    if passes.get(k) and (k, g) not in failed:
+                        ok_until[(k, g)] = hz
+                    elif not passes.get(k):
+                        failed.add((k, g))
             print("  %7.2f Hz  %s  | %6.0f J  %s" % (hz, cells, energy, clock))
-        print("  highest level sustained: " + "  ".join(
-            "gamma %d: %s" % (g, "%g Hz" % ok_until[g] if ok_until[g] else "none") for g in GAMMAS))
+        top = lambda k, g: "%g Hz" % ok_until[(k, g)] if ok_until[(k, g)] else "none"
+        print("  highest level sustained, p99 GPU time (p99 response): " + "  ".join(
+            "gamma %d: %s (%s)" % (g, top("gpu", g), top("resp", g)) for g in GAMMAS))
 
 
 # ------------------------------------------------------------------ the thesis tables
@@ -223,7 +239,7 @@ def medians(fam):
     for (cfg, hz, net), rs in by.items():
         m = {k: st.median(float(r[c]) for r in rs) for k, c in
              (("gpu", "gpu_p99_ms"), ("resp", "resp_p99_ms"), ("wait", "wait_p99_ms"), ("J", "level_J"))}
-        m["ok"] = len(rs) == len(runs[cfg]) and m["wait"] < 1
+        m["ok"] = len(rs) == len(runs[cfg]) and m["wait"] < WAIT_MS
         out[(cfg, hz, net)] = m
     return out
 
@@ -634,6 +650,14 @@ def selftest():
     nt = {("a", 8): dict(rate=100.0, W=30.0), ("b", 8): dict(rate=50.0, W=40.0)}
     pw = lambda every, rel: periodic_power(nt, 16.0, 12.0, [("a", 8, every), ("b", 8, every)], 10.0, rel)
     assert abs(pw(0, "sync") - 54.0) < 1e-9 and abs(pw(1, "stag") - 19.4) < 1e-9 and abs(pw(1, "sync") - 19.0) < 1e-9
+    # The deadline: a within D on GPU time but not with the host's work in its response; b within D on
+    # both, yet falling behind (p99 wait 1.2 ms), so it fails on GPU time
+    lv = dict(a=dict(gpu_p99_ms=1.0, resp_p99_ms=2.5, wait_p99_ms=0.1), b=dict(gpu_p99_ms=1.0, resp_p99_ms=1.5,
+                                                                             wait_p99_ms=1.2))
+    med = lambda n, k: lv[n][k]
+    assert level_passes(med, ["a"], dict(a=2.0)) == dict(gpu=True, resp=False)
+    assert level_passes(med, ["b"], dict(b=2.0)) == dict(gpu=False, resp=True)
+    assert level_passes(med, ["a", "b"], dict(a=2.0, b=2.0)) == dict(gpu=False, resp=False)
     print("  selftest passed")
 
 
