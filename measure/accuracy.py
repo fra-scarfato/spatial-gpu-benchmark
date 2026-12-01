@@ -3,15 +3,22 @@
 for analysis/accuracy.py to score: Top-1 and Top-5 for the classifiers, mAP for RetinaNet (the professor,
 2026-12-01: the inference accuracy of every variant, against the FP32 reference, not per partition).
 
-    python3 measure/accuracy.py classify <engine> <network> <out.csv> [N]   the first N ImageNet validation
-                                                                           images (all 50 000 by default),
-                                                                           sorted: the five best classes
+    python3 measure/accuracy.py classify <engine> <network> <out.csv> [N]   the first N evaluation images of
+                                                                           the ImageNet validation set (all
+                                                                           49 500 by default), sorted: the
+                                                                           five best classes
     python3 measure/accuracy.py detect <engine> <coco-dir> <out.json> [N]  COCO val2017 (<coco-dir>/val2017,
                                                                            annotations/instances_val2017.json),
-                                                                           the first N images sorted: the ids
-                                                                           of the images and the detections in
-                                                                           COCO format
+                                                                           the first N evaluation images (all
+                                                                           4 500), sorted: the ids of the
+                                                                           images and the detections in COCO
+                                                                           format
     python3 measure/accuracy.py selftest                                  the decoding, on made-up heads
+
+The images that calibrate INT8 (int8-calib.py CALIB: the sorted ImageNet validation files 1000-1499;
+COCO_CALIB: the first 500 sorted COCO val2017 files) are never predicted: every variant of a network is
+scored on the same images, and none of them taught INT8 its ranges (the protocol the user approved,
+2026-12-01).
 
 The engines run through int8-calib.py's Engine (TensorRT through libcudart: no pycuda on the board), one
 image at a time, batch 1. The GPU is used: never while a queue runs.
@@ -62,7 +69,8 @@ def classify(engine, network, out, n=None):
     ic = calib()
     e = ic.Engine(engine)
     mean, std = NORM.get(network, (MEAN, STD))
-    files = sorted(os.listdir(ic.DS))[:n]
+    files = sorted(os.listdir(ic.DS))
+    files = (files[:ic.CALIB.start] + files[ic.CALIB.stop:])[:n]
     with open(out, "w", newline="") as fh:
         w = csv.writer(fh)
         w.writerow(["image", "top1", "top2", "top3", "top4", "top5"])
@@ -155,7 +163,9 @@ def detect(engine, coco, out, n=None):
     ids = {im["file_name"]: im["id"] for im in ann["images"]}
     names = [name for name, inp in e.io if not inp]
     hw = e.input_hw()
-    dets, files = [], sorted(ids)[:n]
+    names = sorted(ids)
+    calib = set(names[ic.COCO_CALIB])
+    dets, files = [], [f for f in names if f not in calib][:n]
     for f in files:
         x, scale = letterbox(os.path.join(coco, "val2017", f), *hw)
         heads = {name: v.reshape(e.buf[name][0].shape) for name, v in zip(names, e(x))}

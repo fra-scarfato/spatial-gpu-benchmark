@@ -14,8 +14,9 @@ RetinaNet, and each variant's loss against FP32 (the professor, 2026-12-01).
 
 val-labels holds the synset of each validation image in file order (ILSVRC2012_val_00000001 first); synsets
 the 1000 synsets sorted, whose index is the class index of the ONNX classifiers (tench, n01440764, is 0).
-Their sources and checksums are in the datasets' README. A detection file holds the ids of the images it
-covers, so a partial run is scored on those images only.
+Their sources and checksums are in the datasets' README. measure/accuracy.py leaves out the images that
+calibrated INT8, so a full run scores 49 500 ImageNet and 4 500 COCO images, the same for every variant. A
+detection file holds the ids of the images it covers, so a partial run is scored on those images only.
 """
 import csv
 import json

@@ -40,7 +40,7 @@ VIT = $(MODELS)/vit-base-patch16-224
 RN  = $(MODELS)/retinanet-9
 EFF = $(MODELS)/efficientnet_b0
 
-.PHONY: all mobile resnet inception vit retinanet efficientnet int8 fp32 census clean
+.PHONY: all mobile resnet inception vit retinanet efficientnet int8 int8v2 fp32 census clean
 
 all: mobile resnet inception vit retinanet efficientnet int8
 
@@ -95,6 +95,20 @@ fp32:
 		d=$$(dirname $$m); n=$$(basename $$m); \
 		$(TRTEXEC) --onnx=$$m.onnx --saveEngine=$$d/engine/$$n-fp32.engine > $$d/engine/$$n-fp32.buildlog 2>&1 || exit 1; \
 	done
+
+# INT8 again for the two networks whose first calibration did not see their own inputs (the accuracy protocol,
+# 2026-12-01; measure/int8-calib.py): Inception-v3 takes the [0, 1] range, RetinaNet COCO images letterboxed
+# into its 480 x 640 input. New names, -int8v2: the -int8 engines stay, Chapter 6 measured them. Needs the
+# COCO images in $(DATA)/dataset/coco-val2017.
+int8v2:
+	python3 measure/int8-calib.py calib $(INC)/inception_v3.onnx $(INC)/engine/inception_v3-int8v2.calib range01 \
+		> $(INC)/engine/inception_v3-int8v2.caliblog 2>&1
+	$(TRTEXEC) --onnx=$(INC)/inception_v3.onnx $(FP16) --int8 --calib=$(INC)/engine/inception_v3-int8v2.calib \
+		--saveEngine=$(INC)/engine/inception_v3-int8v2.engine > $(INC)/engine/inception_v3-int8v2.buildlog 2>&1
+	python3 measure/int8-calib.py calib $(RN)/retinanet-9.onnx $(RN)/engine/retinanet-9-int8v2.calib \
+		coco $(DATA)/dataset/coco-val2017 > $(RN)/engine/retinanet-9-int8v2.caliblog 2>&1
+	$(TRTEXEC) --onnx=$(RN)/retinanet-9.onnx $(FP16) --int8 --calib=$(RN)/engine/retinanet-9-int8v2.calib \
+		--saveEngine=$(RN)/engine/retinanet-9-int8v2.engine > $(RN)/engine/retinanet-9-int8v2.buildlog 2>&1
 
 # INT8 versions of the four networks (2026-10-13): new workloads for the validation, with
 # less memory traffic and other kernels, and the start of the quantization work. INT8 is

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """int8-calib.py - the INT8 calibration cache of a network, and a check of the engine built from it.
 
-    python3 measure/int8-calib.py calib <model.onnx> <cache>          write the calibration cache
+    python3 measure/int8-calib.py calib <model.onnx> <cache> [range01 | coco <dir>]
+                                                                      write the calibration cache
     python3 measure/int8-calib.py check <fp16.engine> <int8.engine>   INT8 against FP16 outputs
 
 engines.mk builds the INT8 engines with trtexec --int8 --fp16 --calib=<cache>, the same tool and
@@ -19,6 +20,14 @@ The calibrator is TensorRT's entropy calibrator (IInt8EntropyCalibrator2), the o
 TensorRT samples use for CNNs. TensorRT 10 deprecates implicit quantization in favour of Q/DQ nodes
 inserted by ModelOpt, which is not installed on the board: the calibrator is the path available here.
 
+The second calibration (2026-12-01, the accuracy protocol of the professor's quantization point): INT8
+must learn the ranges of the inputs the model really gets, from images that no accuracy number then uses.
+range01 feeds the same ImageNet images in the [0, 1] range, for Inception-v3 (a Qualcomm AI Hub export
+that normalizes itself: its metadata.json); coco <dir> feeds RetinaNet the first 500 sorted COCO val2017
+images (COCO_CALIB), letterboxed as measure/accuracy.py does. measure/accuracy.py never predicts on
+CALIB or COCO_CALIB. engines.mk int8v2 builds those two engines under new names: the -int8 engines of
+2026-10-13 stay, they are the ones Chapter 6 measured.
+
 check runs both engines on 200 other images (files 2000-2199) and prints the top-1 agreement of the
 first output (meaningful for the classifiers) and the cosine similarity of all outputs.
 
@@ -35,7 +44,8 @@ import tensorrt as trt
 
 DATA = os.environ.get("DATA", "/home/fscarfato/data")
 DS = os.path.join(DATA, "dataset", "imagenet-1k")
-CALIB = slice(1000, 1500)
+CALIB = slice(1000, 1500)        # of the sorted ImageNet validation files
+COCO_CALIB = slice(0, 500)       # of the sorted COCO val2017 files
 CHECK = slice(2000, 2200)
 MEAN = np.array([0.485, 0.456, 0.406], np.float32)     # include/config.hpp
 STD = np.array([0.229, 0.224, 0.225], np.float32)
@@ -77,9 +87,10 @@ def preprocess(path, height, width, mean=MEAN, std=STD):
 class Calibrator(trt.IInt8EntropyCalibrator2):
     """Feeds the calibration images one at a time; TensorRT asks until get_batch returns None."""
 
-    def __init__(self, files, shape, cache):
+    def __init__(self, files, shape, cache, prep=None):
         super().__init__()
         self.files, self.shape, self.cache, self.i = files, shape, cache, 0
+        self.prep = prep or preprocess      # (path, height, width) -> 1 x 3 x H x W float32
         self.dev = dmalloc(int(np.prod(shape)) * 4)
 
     def get_batch_size(self):
@@ -88,7 +99,7 @@ class Calibrator(trt.IInt8EntropyCalibrator2):
     def get_batch(self, names):
         if self.i == len(self.files):
             return None
-        x = preprocess(self.files[self.i], *self.shape[2:])
+        x = self.prep(self.files[self.i], *self.shape[2:])
         copy(self.dev, x.ctypes.data, x.nbytes, H2D)
         self.i += 1
         return [self.dev]
@@ -101,7 +112,17 @@ class Calibrator(trt.IInt8EntropyCalibrator2):
             fh.write(bytes(cache))
 
 
-def calib(onnx, cache):
+def calib(onnx, cache, inputs=()):
+    """inputs: () the runner's ImageNet inputs, ("range01",) the same in [0, 1], ("coco", <dir>) RetinaNet's."""
+    files, prep = images(CALIB), preprocess
+    if inputs == ("range01",):
+        prep = lambda f, h, w: preprocess(f, h, w, np.float32(0), np.float32(1))
+    elif inputs[:1] == ("coco",) and len(inputs) == 2:
+        from accuracy import letterbox      # measure/, beside this script
+        files = [os.path.join(inputs[1], "val2017", f) for f in sorted(os.listdir(os.path.join(inputs[1], "val2017")))]
+        files, prep = files[COCO_CALIB], lambda f, h, w: letterbox(f, h, w)[0]
+    elif inputs:
+        sys.exit("calib: inputs are range01 or coco <dir>")
     builder = trt.Builder(LOG)
     net = builder.create_network(0)
     parser = trt.OnnxParser(net, LOG)
@@ -117,8 +138,9 @@ def calib(onnx, cache):
         prof.set_shape(inp.name, shape, shape, shape)
         cfg.add_optimization_profile(prof)
         cfg.set_calibration_profile(prof)
-    cfg.int8_calibrator = Calibrator(images(CALIB), shape, cache)
-    print("calibrating %s, input %s %s, %d images" % (os.path.basename(onnx), inp.name, shape, CALIB.stop - CALIB.start))
+    cfg.int8_calibrator = Calibrator(files, shape, cache, prep)
+    print("calibrating %s, input %s %s, %d images %s" % (os.path.basename(onnx), inp.name, shape, len(files),
+                                                         " ".join(inputs) or "imagenet"))
     assert builder.build_serialized_network(net, cfg) is not None, "build failed"
     print("wrote", cache)
 
@@ -174,8 +196,8 @@ def check(fp16, int8):
 
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
-    if cmd == "calib" and len(sys.argv) == 4:
-        calib(sys.argv[2], sys.argv[3])
+    if cmd == "calib" and len(sys.argv) >= 4:
+        calib(sys.argv[2], sys.argv[3], tuple(sys.argv[4:]))
     elif cmd == "check" and len(sys.argv) == 4:
         check(sys.argv[2], sys.argv[3])
     else:
