@@ -16,6 +16,9 @@
                                                   idle power, its error on every level, and the choice
                                                   of the cheapest configuration (after the ELPG-off
                                                   families, elpg-energy and catalog.py)
+    python3 analysis/periodic.py approx           the approximations of the admission simulator's truth: the
+                                                  phase, two rates, a network joining one already running
+                                                  (after periodic-off-phase, -rates and -join)
     python3 analysis/periodic.py check <prefix>   the structure of one run (the queues' smoke step)
     python3 analysis/periodic.py selftest
 
@@ -437,6 +440,95 @@ def table_clock():
                 print("    %-40s %s" % (c, span([J(c, hz) / J(ref, hz) for hz in ok])))
 
 
+# ------------------------------------------------------------------ the approximations of the truth
+#
+# The admission simulator judges what no run measured with bounds (the user's option C, 2026-11-21): one
+# rate, any phase -> the run with synchronized frames; two rates on partitions -> each network's mixed run,
+# periodic next to the other back to back. The professor (2026-12-01) asked to check them, and what an
+# admission does to a network already running. All on 8+8, static, ELPG off, against the runs the simulator
+# uses (periodic-off-88, mixed-88), measured in an earlier session.
+
+def table_approx():
+    print("\napproximations: p99 GPU time over the bound the simulator uses, per network and rate (medians of the"
+          " runs); n, over 1, max ratio (where), and the same for the p99 response")
+    sync, mixed = medians("periodic-off-88"), medians("mixed-88")
+
+    def show(label, ratios):
+        for k in ("gpu", "resp"):
+            r = [(x[k], w) for x, w in ratios]
+            worst = max(r) if r else (float("nan"), "")
+            print("  %-34s %-4s n %3d  over 1: %3d  max %.3f (%s)" % (label, k, len(r), sum(v > 1 for v, _ in r), *worst))
+
+    # Phases: every phase against synchronized frames, both networks, wherever every run keeps up
+    m = medians("periodic-off-phase")
+    for pair in sorted({c.split("-")[0] for c, _, _ in m}):
+        ratios = []
+        for (c, hz, net), x in m.items():
+            ref = sync.get((pair + "-static-sync", hz, net))
+            if c.startswith(pair + "-") and ref and keeps_up(m, c, hz) and x["ok"]:
+                ratios.append(({k: x[k] / ref[k] for k in ("gpu", "resp")}, "%s %g Hz %s" % (c.split("-")[-1], hz, net)))
+        show("phase " + pair, ratios)
+    # Different rates: each network against its mixed run at its own rate
+    m = medians("periodic-off-rates")
+    for pair in sorted({c.split("-")[0] for c, _, _ in m}):
+        ratios = []
+        for (c, hz, net), x in m.items():
+            if not c.startswith(pair + "-") or not x["ok"]:
+                continue
+            other = [n for n in nets_of(c) if n != net][0]
+            ref = mixed.get(("%s+%s-%dhz-static" % (net, other, hz), hz, net))
+            if ref:
+                ratios.append(({k: x[k] / ref[k] for k in ("gpu", "resp")}, "%s %g Hz %s" % (c.split("-")[1], hz, net)))
+        show("rates " + pair, ratios)
+    table_join()
+
+
+def join_windows(prefix, lead_s=10.0, settle_s=2.0):
+    """One periodic-off-join run: {window: p99 GPU time (ms)} of the network already running (its rows in
+    <prefix>_co1.csv) before the newcomer (its frames released until lead_s before the newcomer's first
+    inference, warm-up included: the engine load comes before that), in the transient (until settle_s after
+    the newcomer's first frame) and in the steady state (until the newcomer's last frame ends); and of the
+    newcomer, its warm-up and first settle_s of frames against its steady state. None if a file is missing."""
+    co, new = prefix + "_co1.csv", glob.glob(prefix + "_latencies.csv")
+    if not os.path.exists(co) or not new:
+        return None
+    rows = lambda f: [r for r in csv.DictReader(open(f))]
+    inc = [(int(r["t_release_ns"]) / 1e9, float(r["gpu_ms"])) for r in rows(co) if r["phase"] == "bench"]
+    nr = rows(new[0])
+    t_join = min(int(r["t_start_ns"]) / 1e9 for r in nr)
+    bench = [(int(r["t_release_ns"]) / 1e9, int(r["t_end_ns"]) / 1e9, float(r["gpu_ms"])) for r in nr
+             if r["phase"] == "bench"]
+    t_frames, t_end = min(b[0] for b in bench), max(b[1] for b in bench)
+    p99 = lambda v: float(np.percentile(v, 99)) if len(v) else float("nan")
+    return dict(
+        before=p99([g for t, g in inc if t < t_join - lead_s]),
+        transient=p99([g for t, g in inc if t_join - lead_s <= t < t_frames + settle_s]),
+        steady=p99([g for t, g in inc if t_frames + settle_s <= t <= t_end]),
+        new_warmup_max=max(float(r["gpu_ms"]) for r in nr if r["phase"] != "bench"),
+        new_first=p99([g for t, _, g in bench if t < t_frames + settle_s]),
+        new_steady=p99([g for t, _, g in bench if t >= t_frames + settle_s]))
+
+
+def table_join():
+    print("\njoin: the running network's p99 GPU time (ms) before the newcomer, in the transient and in the steady"
+          " state, against its synchronized 8+8 run at 30 Hz; the newcomer's largest warm-up inference, first"
+          " 2 s and steady state; medians of the runs")
+    d = os.path.join(G.P.BENCH, "periodic-off-join")
+    sync = medians("periodic-off-88")
+    for cfg in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        ws = [w for w in (join_windows(p[:-len("_power.log")]) for p in sorted(glob.glob(os.path.join(d, cfg, "r*_power.log"))))
+              if w]
+        if not ws:
+            continue
+        newcomer, running = nets_of(cfg)
+        pair = "+".join(n for n in NETS if n in (newcomer, running))
+        ref = sync.get((pair + "-static-sync", 30.0, running), {}).get("gpu", float("nan"))
+        med = lambda k: st.median(w[k] for w in ws)
+        print("  %-36s %d runs  %s %.2f / %.2f / %.2f (sync %.2f)  %s warm-up max %.2f, first %.2f, steady %.2f" % (
+            cfg, len(ws), running, med("before"), med("transient"), med("steady"), ref, newcomer,
+            med("new_warmup_max"), med("new_first"), med("new_steady")))
+
+
 # ------------------------------------------------------------------ the GPU power gating
 #
 # With ELPG on (the Jetson default), a job after about 10 ms of idle GPU waits ~0.4 ms for the wake-up.
@@ -576,9 +668,12 @@ def energy_model_tables(nets, const):
     for k, e in sorted(groups.items()):
         print("  %-18s %-10s %-6s %4d %+6.1f %5.1f %5.1f %4d" % (*k, len(e), st.mean(e), st.mean(map(abs, e)),
                                                              max(map(abs, e)), sum(abs(x) > 5 for x in e)))
+    # Over every level: the mean |e| and percentiles of |e| beside the signed mean, so that over- and
+    # under-predictions cannot cancel (the professor, 2026-12-01)
     e = [x for v in groups.values() for x in v]
-    print("  all %d levels: mean %+.1f, mean |e| %.1f, max |e| %.1f, over 5 %%: %d" % (
-        len(e), st.mean(e), st.mean(map(abs, e)), max(map(abs, e)), sum(abs(x) > 5 for x in e)))
+    a = np.abs(e)
+    print("  all %d levels: mean %+.1f, mean |e| %.1f, |e| p50 %.1f p90 %.1f p95 %.1f max %.1f, over 5 %%: %d" % (
+        len(e), st.mean(e), a.mean(), *np.percentile(a, (50, 90, 95)), a.max(), sum(a > 5)))
 
     print("choice (tab:stress-periodic-energy-choice): per set, frames and level where every configuration keeps"
           " up, the least predicted against the least measured: cases, right, extra energy of the pick median /"
@@ -679,6 +774,8 @@ if __name__ == "__main__":
     elif len(sys.argv) == 2 and sys.argv[1] == "energy-model":
         nets, _, const, _ = catalog()
         energy_model_tables(nets, const)
+    elif len(sys.argv) == 2 and sys.argv[1] == "approx":
+        table_approx()
     elif len(sys.argv) == 2 and sys.argv[1] == "elpg":
         table_elpg()
         table_elpg_energy()
