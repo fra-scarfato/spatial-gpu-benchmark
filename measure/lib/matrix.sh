@@ -1139,8 +1139,9 @@ done
 # pairs where staggered frames came closest to synchronized ones in periodic-off-88 (mobilenet+retinanet,
 # resnet+retinanet, within 0.2 %) and the one where the phase mattered most (resnet+inception):
 #   periodic-off-phase   the second network released a quarter, three quarters or a random fraction of a tick
-#                        after the first (q1, q3, r1-r3; half a tick and none are periodic-off-88's stag and
-#                        sync), at the camera rates 15, 30 and 60 Hz with 2000 frames each, as the ladders.
+#                        after the first (q1, q3, r1-r3; half a tick is periodic-off-88's stag), and with it
+#                        (s0, synchronized: the same-session reference, the user 2026-12-01), at the camera
+#                        rates 15, 30 and 60 Hz with 2000 frames each, as the ladders.
 #                        r1-r3 drawn once: python3 -c "import random; r = random.Random(20261201);
 #                        print([round(r.random(), 4) for _ in range(3)])"
 #   periodic-off-rates   both periodic at different rates, 15+30 and 30+60 Hz in both orders, 60 s of frames
@@ -1159,7 +1160,7 @@ per_one() {  # $1 = network, $2 = rate (Hz), $3 = seconds of frames: one rate, f
 }
 for pp in mobilenet:retinanet resnet:retinanet resnet:inception; do
     pa=${pp%%:*} pb=${pp#*:}
-    for ph in q1:0.25 q3:0.75 r1:0.1418 r2:0.9672 r3:0.1489; do
+    for ph in s0:0 q1:0.25 q3:0.75 r1:0.1418 r2:0.9672 r3:0.1489; do
         add "periodic-off-phase_${pa}+${pb}-static-${ph%%:*}" "pair|static|||$(per_cam "$pa" 0)|$(per_cam "$pb" "${ph#*:}")|50"
     done
     for pr in 15:30 30:15 30:60 60:30; do

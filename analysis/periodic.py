@@ -459,15 +459,19 @@ def table_approx():
             worst = max(r) if r else (float("nan"), "")
             print("  %-34s %-4s n %3d  over 1: %3d  max %.3f (%s)" % (label, k, len(r), sum(v > 1 for v, _ in r), *worst))
 
-    # Phases: every phase against synchronized frames, both networks, wherever every run keeps up
+    # Phases: every phase against synchronized frames, both networks, wherever every run keeps up; the
+    # reference is the run the simulator uses, and the synchronized arm of the same session (s0)
     m = medians("periodic-off-phase")
     for pair in sorted({c.split("-")[0] for c, _, _ in m}):
-        ratios = []
-        for (c, hz, net), x in m.items():
-            ref = sync.get((pair + "-static-sync", hz, net))
-            if c.startswith(pair + "-") and ref and keeps_up(m, c, hz) and x["ok"]:
-                ratios.append(({k: x[k] / ref[k] for k in ("gpu", "resp")}, "%s %g Hz %s" % (c.split("-")[-1], hz, net)))
-        show("phase " + pair, ratios)
+        for label, ref_of in (("sync 19-20 Nov", lambda hz, net: sync.get((pair + "-static-sync", hz, net))),
+                              ("sync same session", lambda hz, net: m.get((pair + "-static-s0", hz, net)))):
+            ratios = []
+            for (c, hz, net), x in m.items():
+                ref = ref_of(hz, net)
+                if c.startswith(pair + "-") and not c.endswith("-s0") and ref and keeps_up(m, c, hz) and x["ok"]:
+                    ratios.append(({k: x[k] / ref[k] for k in ("gpu", "resp")},
+                                   "%s %g Hz %s" % (c.split("-")[-1], hz, net)))
+            show("phase %s, %s" % (pair, label), ratios)
     # Different rates: each network against its mixed run at its own rate
     m = medians("periodic-off-rates")
     for pair in sorted({c.split("-")[0] for c, _, _ in m}):
