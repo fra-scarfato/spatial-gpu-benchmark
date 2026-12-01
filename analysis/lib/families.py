@@ -116,6 +116,11 @@ EXP_DIR = {
     "periodic-off-844":            "exp57",
     "periodic-off-4444":           "exp58",
     "periodic-off-clock":          "exp59",
+    "mixed-split":                 "exp60",
+    "periodic-off-split":          "exp61",
+    "periodic-off-phase":          "exp62",
+    "periodic-off-rates":          "exp63",
+    "periodic-off-join":           "exp64",
 }
 
 # The keys whose configuration names the one measured target first (mobilenet-saxpy-L030,
@@ -127,7 +132,7 @@ TARGET_FIRST = {"exp13", "exp14", "exp15", "exp17", "exp18", "exp19", "exp20", "
                 "exp32", "exp33", "exp34", "exp35", "exp36", "exp37", "exp38", "exp39", "exp40",
                 "exp41", "exp42", "exp43", "exp44", "exp45", "exp46", "exp47",
                 "exp48", "exp49", "exp50", "exp51", "exp52", "exp53", "exp54", "exp55", "exp56", "exp57", "exp58",
-                "exp59"}
+                "exp59", "exp60", "exp61", "exp62", "exp63", "exp64"}
 
 
 def key_map():

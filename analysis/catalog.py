@@ -154,13 +154,15 @@ def measured(data):
 
 
 # The periodic families whose tenants have fixed sizes, measured with ELPG off (the reference from
-# 2026-11-19): a static layout puts the first-named network on the largest partition, as matrix.sh does;
-# MPS default and no MPS give every tenant the whole GPU. With ELPG off a network alone is as fast with
+# 2026-11-19): a static layout puts the first-named network on the largest partition, as matrix.sh does,
+# or names the sizes (<network>@<SMs>, the split families: periodic.py sizes_of); MPS default and no MPS
+# give every tenant the whole GPU. With ELPG off a network alone is as fast with
 # periodic requests as back to back, so the families alone (measured with ELPG on) stay out, and so do
-# periodic-freq and periodic-clock, which change the clock. In mixed-88 the first network is periodic and
-# the second back to back.
-PERIODIC_TOGETHER = ("periodic-off-88", "periodic-off-844", "periodic-off-4444", "mixed-88")
-STATIC_SIZES = {2: (8, 8), 3: (8, 4, 4), 4: (4, 4, 4, 4)}
+# periodic-freq and periodic-clock, which change the clock. In mixed-88 and mixed-split the first network is
+# periodic and the second back to back. periodic-off-phase, -rates and -join check the truth's approximations
+# and stay out.
+PERIODIC_TOGETHER = ("periodic-off-88", "periodic-off-844", "periodic-off-4444", "mixed-88",
+                     "periodic-off-split", "mixed-split")
 
 
 def periodic():
@@ -179,12 +181,12 @@ def periodic():
             by.setdefault((r["config"], float(r["level_hz"]), r["network"]), []).append(r)
             runs.setdefault(r["config"], set()).add(r["run"])
         for (cfg, hz, net), rs in sorted(by.items()):
-            nets, mixed = cfg.split("-")[0].split("+"), fam.startswith("mixed")
+            nets, mixed = PER.nets_of(cfg), fam.startswith("mixed")
             if mixed:       # <periodic>+<back to back>-<rate>-<mode>
                 mode, release = cfg.split("-")[2], "mixed-" + nets[0]
             else:
                 mode, release = cfg.split("-")[1:3]
-            sizes = STATIC_SIZES[len(nets)] if mode == "static" else [16] * len(nets)
+            sizes = PER.sizes_of(cfg) if mode == "static" else [16] * len(nets)
             med = lambda k: st.median(float(r[k]) for r in rs)
             rows.append(dict(family=fam, mode=mode, release=release, config=key(list(zip(nets, sizes))),
                              rate_hz=hz, net=net, sms=sizes[nets.index(net)],
@@ -237,7 +239,6 @@ def main(outdir):
 def selftest():
     assert key([("b", 8), ("a", 12), ("a", 4)]) == "a@12+a@4+b@8"
     assert set(SIZES) - {16} <= set(POWER_ALONE) and set(POWER_ALONE) <= set(SIZES)
-    assert all(sum(v) == 16 for v in STATIC_SIZES.values())
     print("  selftest passed")
 
 

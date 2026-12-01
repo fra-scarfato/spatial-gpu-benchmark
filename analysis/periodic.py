@@ -245,7 +245,14 @@ def medians(fam):
 
 
 def nets_of(cfg):
-    return cfg.split("-")[0].split("+")
+    return [t.split("@")[0] for t in cfg.split("-")[0].split("+")]
+
+
+def sizes_of(cfg):
+    """The SMs of each tenant of a static configuration: in its name, <network>@<SMs> (the split families of
+    2026-12-01), or else the layout SIZES gives its number of tenants."""
+    ts = cfg.split("-")[0].split("+")
+    return [int(t.split("@")[1]) for t in ts] if "@" in ts[0] else list(SIZES[len(ts)])
 
 
 def keeps_up(m, cfg, hz):
@@ -353,7 +360,7 @@ def model_errors(nets, slowdown, fam, sms, releases, hz_ok, periodic_base, margi
             mode, rel = c.split("-")[2], "periodic" if net == nets_c[0] else "b2b"
         if mode != "static" or rel not in releases or not hz_ok(hz) or not keeps_up(m, c, hz):
             continue
-        config = list(zip(nets_c, SIZES[len(nets_c)]))
+        config = list(zip(nets_c, sizes_of(c)))
         i = nets_c.index(net)
         if config[i][1] != sms:
             continue
@@ -650,6 +657,9 @@ def selftest():
     nt = {("a", 8): dict(rate=100.0, W=30.0), ("b", 8): dict(rate=50.0, W=40.0)}
     pw = lambda every, rel: periodic_power(nt, 16.0, 12.0, [("a", 8, every), ("b", 8, every)], 10.0, rel)
     assert abs(pw(0, "sync") - 54.0) < 1e-9 and abs(pw(1, "stag") - 19.4) < 1e-9 and abs(pw(1, "sync") - 19.0) < 1e-9
+    # Configuration names: the sizes are written in the split families, implied by the count elsewhere
+    assert nets_of("resnet@14+retinanet@2-60hz-static") == ["resnet", "retinanet"]
+    assert sizes_of("resnet@14+retinanet@2-static-sync") == [14, 2] and sizes_of("a+b+c-static-sync") == [8, 4, 4]
     # The deadline: a within D on GPU time but not with the host's work in its response; b within D on
     # both, yet falling behind (p99 wait 1.2 ms), so it fails on GPU time
     lv = dict(a=dict(gpu_p99_ms=1.0, resp_p99_ms=2.5, wait_p99_ms=0.1), b=dict(gpu_p99_ms=1.0, resp_p99_ms=1.5,

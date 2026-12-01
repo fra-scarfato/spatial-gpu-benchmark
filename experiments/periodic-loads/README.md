@@ -97,6 +97,24 @@ done
 sudo jetson_clocks
 python3 analysis/periodic.py periodic-off-clock
 python3 analysis/periodic.py tables
+
+# 11. With ELPG off (the professor, 2026-12-01; about 24 h): Dynamic on the splits it selects, every pair on
+#     14+2 in both placements and Inception with MobileNet on 6+6, one network periodic at 15, 30 or 60 Hz
+#     next to the other back to back (about 10 h), and seven synchronized ladders on 14+2, 12+4 and 10+6
+#     (about 5 h); then the approximations of the periodic truth on 8+8: the phase of the second network
+#     (about 6 h), two networks at different rates (about 1.7 h) and a network joining one already running
+#     (about 1.1 h)
+POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp mixed-split --only "^mixed-split_" --static-chunks 8 --runs 5
+POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-off-split --only "^periodic-off-split_" --static-chunks 8 --runs 5
+POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-off-phase --only "^periodic-off-phase_" --static-chunks 8 --runs 5
+POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-off-rates --only "^periodic-off-rates_" --static-chunks 8 --runs 5
+CO_LEAD=20 ORIGIN_DELAY_S=50 POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp periodic-off-join \
+    --only "^periodic-off-join_" --static-chunks 8 --runs 5
+for f in mixed-split periodic-off-split periodic-off-phase periodic-off-rates periodic-off-join; do
+    python3 analysis/periodic.py $f
+done
+python3 analysis/catalog.py
+python3 analysis/periodic.py tables
 ```
 
 The budgets come from the networks alone on the whole GPU in `../partition-sizes/` (energy-tenants).

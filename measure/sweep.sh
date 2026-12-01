@@ -543,7 +543,9 @@ do_job() {  # $1 = spec, $2 = output prefix
             pids+=($!)
             k=$((k + 1))
         done
-        sleep 3
+        # CO_LEAD (s, default 3) lengthens the lead for periodic-off-join, where the co-runner is the network
+        # already running and the target joins it: it must be in its steady state well before.
+        sleep "${CO_LEAD:-3}"
         # shellcheck disable=SC2086
         timeout -k 30 "$RUN_TIMEOUT" env $penv $envA $cmdA $PROTO $origin --csv "$tmp" > "$out.log" 2>&1 || rc_a=$?
         power_stop

@@ -1098,3 +1098,77 @@ for pf in 1300 816 612; do
         add "periodic-off-clock_${pa}+${pb}-nomps-f$pf" "pair|off|||$(per_cmd "$pa" 0)|$(per_cmd "$pb" 0)|"
     done
 done
+
+# Dynamic on the splits it selects (the professor, 2026-12-01: 14+2 first, where the L2 model under-predicts the
+# 14-SM tenant, then 6+10, 4+12 and 6+6; a few workloads and rates, the configurations the controller selects
+# and those near the admission threshold). The units come from the admission-controller simulator (commit
+# 214bdbb, main.py periodic: the runs that settle the most of Dynamic's unknown decisions per board minute,
+# distinct networks, 12 h), made regular: every pair on 14+2 in both placements, each network periodic next
+# to the other back to back, and Inception with MobileNet on 6+6; three synchronized ladders it picked; and two
+# ladders each on 6+10 and 4+12, near the threshold, for the model check (the user, 2026-12-01). Static, ELPG
+# off. A configuration name carries the sizes, <network>@<SMs>, the periodic network first (mixed-split) or
+# the larger partition first (periodic-off-split). Shares: 2, 6, 8, 14 SMs as stress-sizes-check (12, 37, 50,
+# 88 %), 4, 10, 12 SMs = 25, 63, 75 %; 6+6 leaves 4 SMs unassigned.
+#   mixed-split          one network periodic at 15, 30 or 60 Hz for 60 s next to one back to back, as mixed-88
+#   periodic-off-split   two networks with synchronized frames up the whole ladder, as periodic-off-88 sync
+share_of() { case "$1" in 2) echo 12;; 4) echo 25;; 6) echo 37;; 8) echo 50;; 10) echo 63;; 12) echo 75;; 14) echo 88;; esac; }
+mixed_split() {  # $1 = the periodic network, $2 = its SMs, $3 = the network back to back, $4 = its SMs
+    local me=1 mh; [ "$1" = retinanet ] && me=3
+    for mh in 15 30 60; do
+        add "mixed-split_$1@$2+$3@$4-${mh}hz-static" \
+            "itf|static|||$(et_cmd "$1") --levels $mh --jobs-per-level $((mh * 60)) --every $me --offset-frac 0|$(mixed_co "$3")|$(share_of "$2"):$(share_of "$4")"
+    done
+}
+for ma in $DEV; do
+    for mb in $DEV; do
+        [ "$ma" = "$mb" ] && continue
+        mixed_split "$ma" 14 "$mb" 2
+        mixed_split "$ma" 2 "$mb" 14
+    done
+done
+mixed_split inception 6 mobilenet 6
+mixed_split mobilenet 6 inception 6
+for sp in inception@14+mobilenet@2 retinanet@14+mobilenet@2 resnet@14+retinanet@2 \
+          retinanet@12+mobilenet@4 inception@12+resnet@4 inception@10+retinanet@6 mobilenet@10+resnet@6; do
+    pa=${sp%%+*} pb=${sp#*+}
+    add "periodic-off-split_${sp}-static-sync" \
+        "pair|static|||$(per_cmd "${pa%@*}" 0)|$(per_cmd "${pb%@*}" 0)|$(share_of "${pa#*@}"):$(share_of "${pb#*@}")"
+done
+
+# The approximations of the periodic truth (the professor, 2026-12-01), on 8+8, static, ELPG off, for the two
+# pairs where staggered frames came closest to synchronized ones in periodic-off-88 (mobilenet+retinanet,
+# resnet+retinanet, within 0.2 %) and the one where the phase mattered most (resnet+inception):
+#   periodic-off-phase   the second network released a quarter, three quarters or a random fraction of a tick
+#                        after the first (q1, q3, r1-r3; half a tick and none are periodic-off-88's stag and
+#                        sync), at the camera rates 15, 30 and 60 Hz with 2000 frames each, as the ladders.
+#                        r1-r3 drawn once: python3 -c "import random; r = random.Random(20261201);
+#                        print([round(r.random(), 4) for _ in range(3)])"
+#   periodic-off-rates   both periodic at different rates, 15+30 and 30+60 Hz in both orders, 60 s of frames
+#   periodic-off-join    the second-named network periodic at 30 Hz is already running (a co-runner whose
+#                        frames start 1 s after its warm-up, 120 s of them), and the first-named joins it 20 s
+#                        later, periodic at 30 Hz for 60 s: the transient of an admission and the steady state
+#                        after it. Run with CO_LEAD=20 ORIGIN_DELAY_S=50, so the newcomer still has the usual
+#                        30 s from its launch to its first frame
+per_cam() {  # $1 = network, $2 = its first release in ticks: the camera rates only, 2000 frames each
+    local every=1; [ "$1" = retinanet ] && every=3
+    echo "$(et_cmd "$1") --levels 15,30,60 --jobs-per-level 2000 --every $every --offset-frac $2"
+}
+per_one() {  # $1 = network, $2 = rate (Hz), $3 = seconds of frames: one rate, first release at the window start
+    local every=1; [ "$1" = retinanet ] && every=3
+    echo "$(et_cmd "$1") --levels $2 --jobs-per-level $(($2 * $3)) --every $every --offset-frac 0"
+}
+for pp in mobilenet:retinanet resnet:retinanet resnet:inception; do
+    pa=${pp%%:*} pb=${pp#*:}
+    for ph in q1:0.25 q3:0.75 r1:0.1418 r2:0.9672 r3:0.1489; do
+        add "periodic-off-phase_${pa}+${pb}-static-${ph%%:*}" "pair|static|||$(per_cam "$pa" 0)|$(per_cam "$pb" "${ph#*:}")|50"
+    done
+    for pr in 15:30 30:15 30:60 60:30; do
+        add "periodic-off-rates_${pa}+${pb}-${pr%%:*}+${pr#*:}hz-static" \
+            "pair|static|||$(per_one "$pa" "${pr%%:*}" 60)|$(per_one "$pb" "${pr#*:}" 60)|50"
+    done
+    for pj in "$pa:$pb" "$pb:$pa"; do
+        jn=${pj%%:*} jr=${pj#*:}
+        add "periodic-off-join_${jn}+${jr}-30hz-static" \
+            "itf|static|||$(per_one "$jn" 30 60)|$(per_one "$jr" 30 120) --fixed 32 --csv /dev/shm/fs-join-co-$jr|50:50"
+    done
+done
