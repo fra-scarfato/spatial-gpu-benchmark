@@ -153,8 +153,9 @@ def load(outdir):
                 net = "mobilenet"
             elif exp in TARGET_FIRST:
                 # The stress model's and the L2 chapter's families: one measured target, named first in the configuration
-                # (mobilenet-saxpy-L030, resnet+inception); the co-runner writes no stats file here.
-                net = re.split(r"[-+]", config)[0]
+                # (mobilenet-saxpy-L030, resnet+inception, or with its SMs in the split families:
+                # inception@14+mobilenet@2); the co-runner writes no stats file here.
+                net = re.split(r"[-+@]", config)[0]
             elif exp.startswith("exp5") and config == "aux1_whole":
                 # The isolated baseline of the auxiliary-stream family is the
                 # aux-enabled ResNet on its own.
