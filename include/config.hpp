@@ -78,8 +78,8 @@ struct Protocol {
     double      minDurationS  = cfg::minDurationS;
 };
 
-// Periodic releases (--levels). Empty levels is the closed loop every run before
-// 2026-11-10 used: each inference starts when the previous one ends, as fast as the
+// Periodic releases (--levels). Empty levels is the closed loop of the
+// back-to-back runs: each inference starts when the previous one ends, as fast as the
 // GPU allows. With levels, the network is released like a camera, job m of a
 // level at
 //

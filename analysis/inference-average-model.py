@@ -10,7 +10,7 @@ long as one target inference alone, and the p99 / median of those averages are r
 smooth sensitivity curves. Reads only; writes nothing.
   variant A: smooth ruler and curves (clipped at the smooth top, ~115 GB/s)
   variant B: the same topped by the plain kernel back to back (ON/OFF 100 %, ~135 GB/s)
-Results 2026-10-12: p99 4.3 / 7.4 (A), 4.1 / 7.4 (B); median 7.8 / 14.5, all 12 under.
+Results: p99 4.3 / 7.4 (A), 4.1 / 7.4 (B); median 7.8 / 14.5, all 12 under.
 ponytail: T is the target's median latency alone; beside a co-runner the inference is longer.
 """
 import csv, glob, os, sys, statistics as st

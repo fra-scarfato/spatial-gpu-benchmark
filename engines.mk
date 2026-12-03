@@ -82,13 +82,13 @@ retinanet:
 		$(TRTEXEC) --onnx=$(RN)/retinanet-9.onnx $(FP16) --maxAuxStreams=$$n --saveEngine=$(RN)/engine/retinanet-9-aux$$n.engine > $(RN)/engine/retinanet-9-aux$$n.buildlog 2>&1; \
 	done
 
-# EfficientNet-B0 (2026-10-13): a validation network, a CNN like the four above (the
+# EfficientNet-B0: a validation network, a CNN like the four above (the
 # easy test). timm's export from the ONNX model zoo; SOURCE.txt beside it has the commit
 # and the checksum.
 efficientnet:
 	$(TRTEXEC) --onnx=$(EFF)/efficientnet_b0_Opset17.onnx $(FP16) --saveEngine=$(EFF)/engine/efficientnet_b0.engine > $(EFF)/engine/efficientnet_b0.buildlog 2>&1
 
-# FP32 versions of the four networks (the professor, 2026-12-01): the reference of their inference accuracy,
+# FP32 versions of the four networks: the reference of their inference accuracy,
 # the same trtexec without --fp16. Never timed and not in "all": only measure/accuracy.py reads them.
 fp32:
 	for m in $(MB)/mobilenetv2-12 $(RS)/resnet50-v2-7 $(INC)/inception_v3 $(RN)/retinanet-9; do \
@@ -96,9 +96,9 @@ fp32:
 		$(TRTEXEC) --onnx=$$m.onnx --saveEngine=$$d/engine/$$n-fp32.engine > $$d/engine/$$n-fp32.buildlog 2>&1 || exit 1; \
 	done
 
-# INT8 again for the two networks whose first calibration did not see their own inputs (the accuracy protocol,
-# 2026-12-01; measure/int8-calib.py): Inception-v3 takes the [0, 1] range, RetinaNet COCO images letterboxed
-# into its 480 x 640 input. New names, -int8v2: the -int8 engines stay, Chapter 6 measured them. Needs the
+# INT8 again for the two networks whose first calibration did not see their own inputs (the accuracy
+# protocol of measure/int8-calib.py): Inception-v3 takes the [0, 1] range, RetinaNet COCO images letterboxed
+# into its 480 x 640 input. New names, -int8v2: the -int8 engines stay, the timed runs used them. Needs the
 # COCO images in $(DATA)/dataset/coco-val2017.
 int8v2:
 	python3 measure/int8-calib.py calib $(INC)/inception_v3.onnx $(INC)/engine/inception_v3-int8v2.calib range01 \
@@ -110,7 +110,7 @@ int8v2:
 	$(TRTEXEC) --onnx=$(RN)/retinanet-9.onnx $(FP16) --int8 --calib=$(RN)/engine/retinanet-9-int8v2.calib \
 		--saveEngine=$(RN)/engine/retinanet-9-int8v2.engine > $(RN)/engine/retinanet-9-int8v2.buildlog 2>&1
 
-# INT8 versions of the four networks (2026-10-13): new workloads for the validation, with
+# INT8 versions of the four networks: new workloads for the validation, with
 # less memory traffic and other kernels, and the start of the quantization work. INT8 is
 # permission on top of --fp16, as FP16 is above: TensorRT picks per layer. The scales
 # come from a real calibration (measure/int8-calib.py, 500 ImageNet images the runner

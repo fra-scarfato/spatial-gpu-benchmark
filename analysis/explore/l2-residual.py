@@ -4,7 +4,7 @@
     python3 analysis/explore/l2-residual.py            tests A and B on both rulers, then C
     python3 analysis/explore/l2-residual.py selftest   the additive split
 
-The question comes before building a second, L2-resident reporter (model 3 in notes/p99-models.md):
+The question comes before building a second, L2-resident reporter:
 only if the temporal model (window p99, temporal-model.py) leaves errors that the L2 explains is a
 second coordinate worth its probe, calibration and runs.
 
@@ -30,7 +30,7 @@ D is the control. The target effect is set against the target's hit rate h. The 
 
 Test C, the cheapest stand-in for an L2 coordinate: a measured L2 term added to a stress model,
 pred + g * L_corunner (L2 GB/s alone, counters), with g fitted leave-one-network-out on the 8 + 8
-pairs as in counter-model.py (the user's OK, 2026-10-13). If even this does not lower the errors,
+pairs as in counter-model.py. If even this does not lower the errors,
 an L2 reporter, an indirect reading of the same pressure, is not expected to. The same term in the
 co-runner's DRAM GB/s is the control. Bases: Smooth (smooth88) and Smooth + window p99 (infwin88p).
 """

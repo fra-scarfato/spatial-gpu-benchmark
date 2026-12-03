@@ -93,7 +93,7 @@ arms() {
         done
         ;;
     soc-mps)
-        # The counter model's DRAM inputs in the thesis configuration (the user, 2026-10-16): each of
+        # The counter model's DRAM inputs in the configuration of the pairs: each of
         # the ten networks alone in a 50 % MPS static partition (8 SMs, the 8 + 8 geometry, the other
         # 8 SMs' partition empty), instead of soc-budget's and soc-new's green context.
         local m
@@ -102,7 +102,7 @@ arms() {
         done
         ;;
     soc-mps-sizes)
-        # The geometry test (the user, 2026-10-28): the four development networks, EfficientNet and the
+        # The geometry test: the four development networks, EfficientNet and the
         # ViT alone in an MPS static partition of 4, 6, 10 and 12 SMs (shares 25, 37, 63, 75; the rest of
         # the device is a second, empty partition), the inference rate and DRAM traffic at each size
         # from the same tool as soc-mps's 8 SMs. The share is the arm's last field; run_itf reads it.
@@ -148,7 +148,7 @@ arms() {
         done
         ;;
     soc-onoff)
-        # Daniel's 10 ms DRAM series: is the traffic of ON/OFF concentrated in ON, is the uniform
+        # The 10 ms DRAM series: is the traffic of ON/OFF concentrated in ON, is the uniform
         # variant uniform, and do the two reach the same mean? Each stressor on 8 SMs (50:50, the
         # stress-onoff geometry), alone for 20 s; then MobileNet next to the two at 50 %.
         local I="$ROOT/probes/corunner" c

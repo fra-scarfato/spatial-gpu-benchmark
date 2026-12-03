@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""compose.py - does the stress of two co-runners add up? (Daniel's composition test, 2026-10-22)
+"""compose.py - does the stress of two co-runners add up? (the composition test)
 
     python3 analysis/compose.py            the tables, and compose-4sm.csv in bench/aggregate
     python3 analysis/compose.py selftest   the ruler inversion and the log parsing

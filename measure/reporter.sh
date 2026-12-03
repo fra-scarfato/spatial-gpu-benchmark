@@ -156,14 +156,14 @@ configs() {
         echo "peak-T3000|50|$ITF saxpy --period-us 30000 --duty 0.10 --burst 2"
         ;;
     networks-8sm)
-        # Daniel's 8 + 8 pairs (stress-validation-8): each network on the co-runner's 8 SMs.
+        # The 8 + 8 pairs (stress-validation-8): each network on the co-runner's 8 SMs.
         echo "mobilenet-8sm|50|$(net "$MOB" mobilenet)"
         echo "resnet-8sm|50|$(net "$RES" resnet)"
         echo "inception-8sm|50|$(net "$INC" inception)"
         echo "retinanet-8sm|50|$(net "$RET" retinanet)"
         ;;
     calibration-smooth)
-        # The validation set's ruler (2026-10-13): calibration-onoff's zero and smooth stressors only,
+        # The validation set's ruler: calibration-onoff's zero and smooth stressors only,
         # taken again in the session of the networks it reads (networks-new-8sm), into the same
         # OUTROOT=$DATA/bench/stress-reporter-new, with LAYOUT=target.
         echo "idle||"
@@ -174,7 +174,7 @@ configs() {
         done
         ;;
     compose-4sm)
-        # Daniel's composition test (2026-10-22): does the stress of two co-runners add up? Two smooth
+        # The composition test: does the stress of two co-runners add up? Two smooth
         # SAXPY on 4 SMs each beside the reporter on 8, four duties each, every combination, and each
         # duty alone on the first 4-SM partition (chunks {2,6}). The second, the remaining 4 SMs, has no
         # alone runs: the combinations hold every pair in both orders, which tests the two partitions

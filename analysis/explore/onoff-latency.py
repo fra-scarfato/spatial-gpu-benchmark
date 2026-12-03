@@ -3,7 +3,7 @@
 
     python3 analysis/explore/onoff-latency.py [<bench dir>]      default /home/fscarfato/data/bench/stress-onoff
 
-Daniel's readout (2026-10-10): median, p95, p99 and maximum of the target's per-inference gpu_ms,
+The readout: median, p95, p99 and maximum of the target's per-inference gpu_ms,
 per configuration, and for ON/OFF the same split into inferences run during ON, during OFF, and
 across a transition.
 

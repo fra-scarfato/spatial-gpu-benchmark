@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """accuracy.py - the inference accuracy of the network variants (FP32, FP16, INT8), from the predictions of
 measure/accuracy.py: Top-1 and Top-5 on the ImageNet validation set for the classifiers, COCO mAP for
-RetinaNet, and each variant's loss against FP32 (the professor, 2026-12-01).
+RetinaNet, and each variant's loss against FP32.
 
     python3 analysis/accuracy.py topk <val-labels> <synsets> <pred.csv> [...]      Top-1, Top-5 (%) of each file,
                                                                                   and its loss against the

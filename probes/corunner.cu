@@ -25,7 +25,7 @@
 //                                       on 8 SMs, so an ON part shorter than that overshoots; at B = 1
 //                                       the ON part is followed to ~1.5 us, and a P of ~100 us spreads
 //                                       even a low mean bandwidth evenly over the reporter's 0.3 ms
-//                                       windows (block 2's smooth uniform, 2026-10-11).
+//                                       windows (block 2's smooth uniform).
 //   corunner saxpy --onoff-ms P --duty D  ON/OFF: whole full-speed units (the Steady kernel at L = 1)
 //                                       back to back during the first D x P ms of every period, then
 //                                       nothing resident until the next one. Each ON span is logged
@@ -36,8 +36,8 @@
 //                                       warp, but the lines are visited in a scrambled order
 //                                       across the buffers: only the DRAM locality changes.
 //
-// Three kinds separate the presence of a co-runner from its use of the L2 (the professor's
-// follow-up of 2026-10-10). Each launch is one kernel; with --period-us P a launch starts every
+// Three kinds separate the presence of a co-runner from its use of the L2 (the L2
+// experiments). Each launch is one kernel; with --period-us P a launch starts every
 // P us (the host waits in between, so nothing is resident in the gap), without it the kernels
 // run back to back. The log carries launches per second and the wall time per launch.
 //   corunner spin --kernel-us K           a register-only FMA chain that stays resident for exactly
@@ -98,7 +98,7 @@ __device__ __forceinline__ void waitNs(unsigned long long ns) {
 // The Steady path (--level, no period, no scramble): exactly the kernel of the first stress campaign
 // (commit e0e5630), kept apart from saxpyThrottled below. Folding the time-based and scrambled modes
 // into one kernel added a counter, a clock check and an index remap to every element, which made the
-// full-speed unit 3.6 % slower (5.87 -> 6.09 ms on 8 SMs, 2026-10-09); a Steady level is a fraction
+// full-speed unit 3.6 % slower (5.87 -> 6.09 ms on 8 SMs); a Steady level is a fraction
 // of that full speed, so every level then pressed less on memory than the calibrated one.
 __global__ void saxpyLevel(const float* __restrict__ x, float* __restrict__ y, size_t n, float a,
                            unsigned burst, unsigned sleepNs, unsigned long long idleNs) {

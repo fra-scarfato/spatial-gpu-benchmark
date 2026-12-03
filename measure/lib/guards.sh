@@ -12,16 +12,16 @@
 # the moment set -u met check_clocks.
 : "${GPU_DEVFREQ:=/sys/class/devfreq/17000000.gpu}"
 # The GPU power gating (ELPG), which root switches in this file. With it on (the Jetson default), a job
-# after about 10 ms of idle GPU waits ~0.4 ms for the wake-up (thesis sec:stress-periodic), so it is off
-# since 2026-11-19 (the professor): check_clocks requires ELPG, default 0. ELPG=1 repeats the runs
-# measured before that date, all with it on, and is elpg-energy's on arm.
+# after about 10 ms of idle GPU waits ~0.4 ms for the wake-up (thesis sec:stress-periodic), so it is off:
+# check_clocks requires ELPG, default 0. ELPG=1 repeats the runs
+# measured with it on (experiments/README.md), and is elpg-energy's on arm.
 : "${GPU_ELPG:=/sys/devices/platform/17000000.gpu/elpg_enable}"
 : "${SENTINEL_REF_MS:=0.535}"
 : "${SENTINEL_TOL:=0.15}"
 : "${SENTINEL_INF:=500}"
-# The GPU devfreq governor the campaign expects. It cannot move a locked clock: an A/B on board 1
-# (2026-10-09, 36 reporter runs each) found performance and the Jetson default nvhost_podgov equal
-# within noise. performance is kept because board 1 comes up with it and most campaigns ran under it.
+# The GPU devfreq governor the campaign expects. It cannot move a locked clock: an A/B test
+# (36 reporter runs each) found performance and the Jetson default nvhost_podgov equal
+# within noise. performance is kept because the board came up with it and most campaigns ran under it.
 : "${GPU_GOVERNOR:=performance}"
 
 require_quiet_cpu() {
@@ -75,7 +75,7 @@ check_clocks() {
     fi
 
     # The memory clock: every result here is a memory-contention result, and a fresh boot leaves the
-    # EMC scaling (2133 instead of 3199 MHz was seen on 2026-10-10) until jetson_clocks pins it.
+    # EMC scaling (2133 instead of 3199 MHz was seen) until jetson_clocks pins it.
     local emin emax
     if [ -r /sys/class/devfreq/bwmgr/min_freq ]; then
         emin=$(cat /sys/class/devfreq/bwmgr/min_freq); emax=$(cat /sys/class/devfreq/bwmgr/max_freq)
@@ -113,7 +113,7 @@ is_desktop() {   # $1 = command line
     return 1
 }
 
-# Since 2026-11-11 the board has one account per person, and another user's /proc/<pid>/fd is
+# On a board shared by several accounts, another user's /proc/<pid>/fd is
 # unreadable, so the device nodes cannot tell whether that process holds the GPU. Its thread names
 # can: they are public, and the CUDA driver starts threads named cuda-EvtHandlr and cuda0000... in
 # every process that creates a context. Checked on this board: they are there from cudaFree(0) to
@@ -203,7 +203,7 @@ require_quiet_gpu() {
 }
 
 # ---- Provenance: which binaries ran, on which board state ---------------------------------------
-# A rebuilt binary changes the measurement silently: on 2026-10-09 a rebuild of corunner made the
+# A rebuilt binary changes the measurement silently: once a rebuild of corunner made the
 # Steady SAXPY 3.6 % slower and nothing noticed for a day. So every campaign script calls
 # check_binaries once at start-up: it compares the binaries against probes/PINNED-<host>.sha256
 # and refuses to run on a mismatch, and it writes a manifest (commit, binary hashes, governor, clocks)
@@ -246,7 +246,7 @@ check_binaries() {
 
 # floor_probe <tag>: 10 s of the reporter alone on the whole device, appended to MANIFEST, with the median
 # cycles per access left in FLOOR_CYCLES (empty if the probe failed). The light-load memory latency
-# drifts between sessions (771-847 cycles per access, 2026-10-05..10) while loaded readings and network
+# drifts between sessions (771-847 cycles per access) while loaded readings and network
 # latencies do not; this records which floor a campaign ran on. It needs the MPS daemon stopped (the
 # callers stop it first) and never fails the campaign by itself.
 floor_probe() {
@@ -264,8 +264,8 @@ floor_probe() {
 }
 
 # require_floor <tag>: when FLOOR_REF is set, 1 unless the floor is within FLOOR_TOL cycles of it. All the
-# reporter readings one stress model is built from (calibration and co-runners) must share one floor
-# (the user's rule, 2026-10-10): a campaign that finds the floor moved stops instead of mixing floors.
+# reporter readings one stress model is built from (calibration and co-runners) must share one floor:
+# a campaign that finds the floor moved stops instead of mixing floors.
 # Without FLOOR_REF the floor is only recorded.
 require_floor() {
     floor_probe "$1"

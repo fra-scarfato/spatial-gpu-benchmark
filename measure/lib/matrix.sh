@@ -172,7 +172,7 @@ done
 #     controlled comparison the whole work queue argument rests on;
 #   - the same comparison at the per-client reading of coherence (limit 2), to
 #     settle whether the hint is read per context or device-wide;
-#   - the sweep he asked for: 1, the observed concurrency, and the device's
+#   - the sweep of the limit: 1, the observed concurrency, and the device's
 #     default (8) and maximum (32).
 # Limit 8 at device_ctx is the attribution arm: it meets Experiment 4's
 # devctx_8 rows at the same limit, scope and ratio, so the difference there is
@@ -560,7 +560,7 @@ for t in $STRESS_TARGETS; do
         [ "$cn" = "$tn" ] && continue
         add "stress-validation_${tn}+${cn}" \
             "itf|static|||$(stress_target "$tn" "$te")|$RUNNER --submit-threads 1 --dataset $DS --fixed 32 --allocation whole --net $ce:100:$cn --min-inferences 100 --min-duration 600 --csv /dev/shm/fs-stress-co-$cn|50:25"
-        # Daniel's starting configuration (2026-10-10): the co-runner network on 8 SMs too (8 + 8),
+        # The 8 + 8 configuration: the co-runner network on 8 SMs too,
         # the geometry of block 2's stressor, so ruler and co-runner have the same footprint.
         add "stress-validation-8_${tn}+${cn}" \
             "itf|static|||$(stress_target "$tn" "$te")|$RUNNER --submit-threads 1 --dataset $DS --fixed 32 --allocation whole --net $ce:100:$cn --min-inferences 100 --min-duration 600 --csv /dev/shm/fs-stress-co-$cn|50:50"
@@ -568,7 +568,7 @@ for t in $STRESS_TARGETS; do
 done
 
 
-# The L2 chapter (Daniel, 2026-10-10): separating a co-runner's presence from its use of the L2.
+# The L2 experiments: separating a co-runner's presence from its use of the L2.
 # Every co-runner is a corunner process on 4 SMs beside the target on 8 (shares 50:25, the geometry of
 # stress-validation), so the rows compare directly with the measured pairs.
 #
@@ -589,7 +589,7 @@ done
 # l2-vs-dram: two co-runners that use the L2 (compute_gemm, and the 288-cubed SGEMM over 8 sets) each
 # against a Steady SAXPY moving the same DRAM traffic, so the rows differ in L2 pressure only. The
 # match is to the DRAM traffic each adds beside MobileNet (soc-l2 counters, minus the spin arm:
-# 22.3 and 8.0 GB/s), at the level giving that rate on these 4 SMs (91.8 GB/s per unit, 2026-10-10).
+# 22.3 and 8.0 GB/s), at the level giving that rate on these 4 SMs (91.8 GB/s per unit).
 # Checklist: a new family also needs lib/families.py and aggregate.py's target-first list.
 # The period: on 4 SMs beside MobileNet the 288-cubed SGEMM took 102 us at N = 1 and 104 us at N = 8
 # in a smoke run, but about 151 us in the sweep itself, so the 115 us period ran them back to back.
@@ -630,28 +630,28 @@ for c in "spin-K100:spin --kernel-us 100" "computegemm:compute_gemm" "saxpy-L024
 done
 
 
-# dispatch-count (2026-10-13): does the presence cost grow with the number of co-runners, or is it
+# dispatch-count: does the presence cost grow with the number of co-runners, or is it
 # paid once? MobileNet on 8 SMs beside two spins (resident, no memory traffic, 100 us kernels), each on
 # its own 4 SMs. Read against l2-presence_mobilenet-spin-K100, the same spin alone on 4 SMs (50:25).
 SPIN="$ROOT/probes/corunner spin --kernel-us"
 add "dispatch-count_mobilenet-spin4x2" "itf|static|||$(stress_target mobilenet "$MOB")|$SPIN 100;$SPIN 100|50:25:25"
 
-# stress-onoff (Daniel, 2026-10-10): does the temporal distribution of the DRAM traffic matter at the
+# stress-onoff: does the temporal distribution of the DRAM traffic matter at the
 # same mean bandwidth? Each target on 8 SMs next to SAXPY on 8 (50:50, the symmetric geometry), in two
 # distributions: ON/OFF, whole full-speed units during the first D of every 400 ms period and nothing
 # resident in the rest (D = 25, 50, 75, 100 %), and uniform, the same mode with 32 MB units over ~3 ms
 # periods, set to the same mean GB/s (32.5, 67.1, 99.7 against 32.3, 66.7, 99.5 measured alone).
 # corunner logs every ON span on CLOCK_MONOTONIC, the clock of the runner's t_start_ns / t_end_ns, so
 # each inference can be placed in ON, OFF or across a transition.
-# smooth (2026-10-11): the uniform distribution at the reporter's time scale. The time-based SAXPY with
+# smooth: the uniform distribution at the reporter's time scale. The time-based SAXPY with
 # a 100 us period and a clock check every 2 elements per thread: every 0.3 ms reporter window sees the
 # same pulses, at any duty (the 32 MB uniform units still filled whole windows, and the reporter's p99
 # read their intensity, not their rate). Full speed is 115 GB/s here, against 135 for the plain unit.
-# peak (2026-10-12): does the length of a peak matter at the same height and mean? The smooth kernel at
+# peak: does the length of a peak matter at the same height and mean? The smooth kernel at
 # duty 10 %, its ON part lasting 10, 100, 300, 1000 or 3000 us (T<us>); all move 11.3-11.8 GB/s alone.
 # Hypothesis: a target inference feels the co-runner traffic averaged over its own length, so its p99
 # grows with the peak length until a peak outlasts an inference.
-# The spin configuration is level 0 of both rulers (2026-10-11): a co-runner resident on the 8 SMs that
+# The spin configuration is level 0 of both rulers: a co-runner resident on the 8 SMs that
 # moves no data, so the zero carries the cost of a co-runner's presence and no DRAM traffic.
 for t in $STRESS_TARGETS; do
     tn="${t%%:*}"; te="${t#*:}"
@@ -680,7 +680,7 @@ for t in $STRESS_TARGETS; do
 done
 
 
-# The validation set of the p99 models (Daniel, 2026-10-13). The models were built on the four networks
+# The validation set of the p99 models. The models were built on the four networks
 # above (exp23, exp24); these runs test them on networks they never saw, and are taken after the models
 # are frozen. The networks: the four in INT8 (other kernels, less memory traffic), EfficientNet-B0 (a
 # CNN like the four, the easy test) and the ViT (another architecture, the hard one). Labels have no
@@ -689,7 +689,7 @@ done
 # stress-new: each new network's sensitivity curve, as stress-onoff's for the four (alone, the resident
 # spin as level 0, smooth SAXPY at four duties), and the alone rows of the four FP16 networks, which are
 # targets in the new pairs and need an alone row from the same session.
-# stress-validation-new: 30 pairs of 8 + 8 (agreed with the user): the INT8 networks among themselves
+# stress-validation-new: 30 pairs of 8 + 8: the INT8 networks among themselves
 # (12), EfficientNet and the ViT against each FP16 network in both roles (16), and with each other (2).
 NEW_TARGETS="mobilenetint8:$MOBQ resnetint8:$RESQ inceptionint8:$INCQ retinanetint8:$RNQ efficientnet:$EFF vit:$VIT"
 for t in $NEW_TARGETS; do
@@ -725,9 +725,9 @@ new_pair efficientnet "$EFF" vit "$VIT"
 new_pair vit "$VIT" efficientnet "$EFF"
 
 
-# Geometry (the user, 2026-10-28): the L2 counter model, frozen on the 8 + 8 pairs, tested unchanged on
-# other splits and with two co-runners. The four development networks plus EfficientNet and the ViT
-# (option C), so the test covers a new geometry and new networks at once.
+# Geometry: the L2 counter model, frozen on the 8 + 8 pairs, tested unchanged on
+# other splits and with two co-runners. The four development networks plus EfficientNet and the ViT,
+# so the test covers a new geometry and new networks at once.
 #
 # stress-split-412 / -610 / -124: the target on 4, 6 or 12 SMs (shares 25, 37, 75; 2-SM chunks round
 # 37 to 3 chunks) and the co-runner on the rest. Each target alone (the rest empty), beside spin (the
@@ -791,7 +791,7 @@ done
 add "power-check-off_mobilenet-alone" "solo|static|||$(stress_target mobilenet "$MOB")||50"
 add "power-check-on_mobilenet-alone" "solo|static|||$(stress_target mobilenet "$MOB")||50"
 
-# Final check (the user, 2026-11-09): the normalized model, s - 1 = p_t + (b0 + b1 (8/n) L_t) L_c, on
+# Final check: the normalized model, s - 1 = p_t + (b0 + b1 (8/n) L_t) L_c, on
 # splits never measured, in a new session; the generalization to other sizes only, so no configuration
 # with two co-runners. stress-sizes-check runs first: each network alone on 2, 6, 8 and 14 SMs (shares
 # 12, 37, 50, 88; the rest of the device is an empty partition). geometry.py check-predict freezes the
@@ -816,7 +816,7 @@ for sp in 214:12 142:88 66:37:37; do
     done
 done
 
-# Energy at equal work (the professor, 2026-11-09: the same number of inferences of each network, and the
+# Energy at equal work (the same number of inferences of each network, and the
 # total energy consumed). energy-alone-16: each network alone on the whole GPU, one static partition of all
 # 16 SMs ("100:", a one-share list), standard protocol, for its power, throughput and energy per inference
 # there. energy-same-n, run with MIN_INF=10000 MIN_DUR=0 so that every network stops by itself after the
@@ -840,7 +840,7 @@ for en_s in mobilenet:08 mobilenet:04 resnet:08 resnet:04 retinanet:04 inception
         "solo|static|||$(stress_target "${en_s%%:*}" "$(eng_of "${en_s%%:*}")")||$(energy_share "${en_s#*:}")"
 done
 
-# Tenants (the professor, 2026-11-09): split the 16 SMs hierarchically, 16 -> 8+8 -> 8+4+4 -> 4+4+4+4, and
+# Tenants: split the 16 SMs hierarchically, 16 -> 8+8 -> 8+4+4 -> 4+4+4+4, and
 # find how far adding tenants pays in time and energy. energy-tenants is run like energy-same-n
 # (MIN_INF=10000 MIN_DUR=0, POWER=1): k of the four development networks launched together on the
 # k-tenant layout, each stopping after the same 10000 inferences and keeping its partition until then
@@ -870,7 +870,7 @@ done
 add "energy-tenants_${et_dev[0]}+${et_dev[1]}+${et_dev[2]}+${et_dev[3]}" \
     "pair|static|||$(et_cmd "${et_dev[0]}")|$(et_cmd "${et_dev[1]}");$(et_cmd "${et_dev[2]}");$(et_cmd "${et_dev[3]}")|25:25:25:25"
 
-# Tenants on the shared GPU (the professor, 2026-11-10): the sets of energy-tenants launched together with
+# Tenants on the shared GPU: the sets of energy-tenants launched together with
 # no static partition, every network free to use all 16 SMs: energy-tenants-mpsdefault under the MPS daemon
 # with no partitions, energy-tenants-nomps with no daemon, where the driver time-slices the processes.
 # Without partitions the position of a network no longer matters, so the three networks of a triple are
@@ -900,7 +900,7 @@ for et_arm in mpsdefault:on nomps:off; do
         "pair|$et_m|||$(et_cmd "${et_dev[0]}")|$(et_cmd "${et_dev[1]}");$(et_cmd "${et_dev[2]}");$(et_cmd "${et_dev[3]}")|"
 done
 
-# Periodic loads (the professor, 2026-11-10): the networks released like cameras (runner --levels; the
+# Periodic loads: the networks released like cameras (runner --levels; the
 # schedule is Periodic in include/config.hpp) instead of back to back, at ascending loads in one process:
 # the classification networks from 15 to 960 Hz in steps of sqrt 2 (15, 30 and 60 are the camera rates),
 # RetinaNet on every third tick (5 to 320 Hz), 2000 ticks per level. Releases synchronized (sync: every
@@ -959,7 +959,7 @@ for pr in sync:0:0 stag:0.3333:0.6667; do
     done
 done
 
-# Completing the periodic and clock tables (the user, 2026-11-17).
+# Completing the periodic and clock tables.
 #   periodic-alone8, periodic-alone4  each development network alone on 8 and on 4 SMs with periodic
 #                     requests: its light-load p99 on the partition it gets, the base a prediction (and a
 #                     budget) would need there; periodic-alone16 has only the whole GPU
@@ -1003,16 +1003,16 @@ for pr in sync:0:0:0 stag:0.25:0.5:0.75; do
     add "periodic-4444_${pn}-nomps-$ps" "pair|off|||$pc|"
 done
 
-# The light-load slowdown (the professor, 2026-11-18): alone with periodic requests, a job after an idle
+# The light-load slowdown: alone with periodic requests, a job after an idle
 # gap longer than about 10 ms takes a constant 0.33-0.39 ms more GPU time, on every network and size. The
-# clocks are locked, so the suspect is the GPU power gating (ELPG, adaptive on board 1), which root
+# clocks are locked, so the suspect is the GPU power gating (ELPG, on by default), which root
 # switches in /sys/devices/platform/17000000.gpu/elpg_enable; ELPG=0 makes the guard check it is off.
 #   periodic-elpg     periodic-alone16 with ELPG off. Not "periodic-alone16-...": --exp matches by prefix
 for pt in $DEV; do
     add "periodic-elpg_${pt}" "solo|static|||$(per_cmd "$pt" 0)||100:"
 done
 
-# The energy of the GPU power gating (the professor, 2026-11-19): MobileNet and ResNet alone on the whole
+# The energy of the GPU power gating: MobileNet and ResNet alone on the whole
 # GPU at 30, 120 and 480 Hz, 60 s of frames each (one level per run), with ELPG off and on: the p99 and
 # the energy of the same work in the same time. 30 Hz is the camera rate (every job after a long idle),
 # 120 Hz the transition, 480 Hz the control (ELPG never engages, so a difference there is drift). The
@@ -1028,8 +1028,8 @@ for ea in off on; do
     done
 done
 
-# ELPG off, the reference from 2026-11-19 (the professor): the admission controller's periodic data measured
-# again, and the mixed workloads he asked for, with ELPG=0 (the guard's default).
+# ELPG off, the reference from here on: the admission controller's periodic data measured
+# again, and the mixed workloads, with ELPG=0 (the guard's default).
 #   mixed-88          one network periodic (named first, the target) next to one back to back (a co-runner
 #                     that outlasts it, its rows kept as r<k>_co1.csv), both directions of the 6 pairs, at
 #                     the camera rates 15, 30 and 60 Hz (RetinaNet on every third tick), 60 s of frames per
@@ -1099,13 +1099,13 @@ for pf in 1300 816 612; do
     done
 done
 
-# Dynamic on the splits it selects (the professor, 2026-12-01: 14+2 first, where the L2 model under-predicts the
-# 14-SM tenant, then 6+10, 4+12 and 6+6; a few workloads and rates, the configurations the controller selects
-# and those near the admission threshold). The units come from the admission-controller simulator (commit
+# Dynamic on the splits it selects (14+2 first, where the L2 model under-predicts the 14-SM tenant, then
+# 6+10, 4+12 and 6+6; a few workloads and rates, the configurations the controller selects and those near
+# the admission threshold). The units come from the admission-controller simulator (commit
 # 214bdbb, main.py periodic: the runs that settle the most of Dynamic's unknown decisions per board minute,
 # distinct networks, 12 h), made regular: every pair on 14+2 in both placements, each network periodic next
 # to the other back to back, and Inception with MobileNet on 6+6; three synchronized ladders it picked; and two
-# ladders each on 6+10 and 4+12, near the threshold, for the model check (the user, 2026-12-01). Static, ELPG
+# ladders each on 6+10 and 4+12, near the threshold, for the model check. Static, ELPG
 # off. A configuration name carries the sizes, <network>@<SMs>, the periodic network first (mixed-split) or
 # the larger partition first (periodic-off-split). Shares: 2, 6, 8, 14 SMs as stress-sizes-check (12, 37, 50,
 # 88 %), 4, 10, 12 SMs = 25, 63, 75 %; 6+6 leaves 4 SMs unassigned.
@@ -1135,12 +1135,12 @@ for sp in inception@14+mobilenet@2 retinanet@14+mobilenet@2 resnet@14+retinanet@
         "pair|static|||$(per_cmd "${pa%@*}" 0)|$(per_cmd "${pb%@*}" 0)|$(share_of "${pa#*@}"):$(share_of "${pb#*@}")"
 done
 
-# The approximations of the periodic truth (the professor, 2026-12-01), on 8+8, static, ELPG off, for the two
+# The approximations of the periodic truth, on 8+8, static, ELPG off, for the two
 # pairs where staggered frames came closest to synchronized ones in periodic-off-88 (mobilenet+retinanet,
 # resnet+retinanet, within 0.2 %) and the one where the phase mattered most (resnet+inception):
 #   periodic-off-phase   the second network released a quarter, three quarters or a random fraction of a tick
 #                        after the first (q1, q3, r1-r3; half a tick is periodic-off-88's stag), and with it
-#                        (s0, synchronized: the same-session reference, the user 2026-12-01), at the camera
+#                        (s0, synchronized: the same-session reference), at the camera
 #                        rates 15, 30 and 60 Hz with 2000 frames each, as the ladders.
 #                        r1-r3 drawn once: python3 -c "import random; r = random.Random(20261201);
 #                        print([round(r.random(), 4) for _ in range(3)])"
@@ -1174,9 +1174,9 @@ for pp in mobilenet:retinanet resnet:retinanet resnet:inception; do
     done
 done
 
-# The Energy Saving profile (the professor, 2026-12-01: two or three static GPU clocks, ELPG off, the controller
-# optimizing SMs and energy within the chosen one; the user chose 1300.5 MHz, Performance, and 816 MHz, Energy
-# Saving): what the admission controller needs at 816 MHz for the four development networks, and the runs that
+# The Energy Saving profile (two static GPU clocks, ELPG off, the controller optimizing SMs and energy within
+# the chosen one: 1300.5 MHz, Performance, and 816 MHz, Energy Saving): what the admission controller needs
+# at 816 MHz for the four development networks, and the runs that
 # judge its decisions there (16 and 8+8). Run with GPU_FREQ=816000000 after root locks the clock, except the
 # -f1300 anchors (GPU_FREQ=1300500000): the alone rows of the catalog again at the maximum clock in the same
 # session, to bound the drift between sessions of the power and rate the profiles are compared with.

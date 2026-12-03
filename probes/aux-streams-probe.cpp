@@ -1,7 +1,7 @@
 // aux-streams-probe — the auxiliary-stream census.
 //
 // Phase A of the work queue experiment settled the queue knobs. This settles the
-// other half of the professor's question: IBuilderConfig::setMaxAuxStreams() caps
+// other half of the question: IBuilderConfig::setMaxAuxStreams() caps
 // how many auxiliary streams TensorRT MAY use, but
 //
 //     ICudaEngine::getNbAuxStreams()

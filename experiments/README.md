@@ -39,8 +39,9 @@ and written in `analysis/counter-model.py` (`PRESENCE_US`, `ENG`).
 - Run every command from the repository root, with `DATA` exported, after the build and the clock
   lock of the top [`README.md`](../README.md).
 - Every part in the table was measured with the GPU power gating (ELPG) on, the Jetson default,
-  before 2026-11-19; since then it is off. Prefix a part's commands with `ELPG=1` to repeat them as
-  they were measured. Only periodic requests notice the difference (`sec:stress-periodic`).
+  except `periodic-loads` from its step 9, with ELPG off, the scripts' default. Prefix the other
+  commands with `ELPG=1` to repeat them as they were measured. Only periodic requests notice the
+  difference (`sec:stress-periodic`).
 - The measuring scripts check the clocks, the GPU's other users and the binaries' hashes, and refuse
   to run otherwise. They are resumable: a run already on disk is skipped, so an interrupted command
   is simply started again. To measure anew, start from a `DATA` that holds only `models/` and

@@ -5,7 +5,7 @@
     python3 analysis/ensemble.py new        the frozen ensembles on the validation pairs
     python3 analysis/ensemble.py selftest   the max, the correction and its folds
 
-The question (notes/p99-models.md, "Comparison and max"): do the models fail on the same pairs, or
+The question: do the models fail on the same pairs, or
 does one cover another's under-predictions? If the max of several models is a bound with little
 extra pessimism, the admission controller can use it; a model that never sets the max is redundant.
 
@@ -30,13 +30,13 @@ Two versions of every ensemble:
              shift is the mean in-sample residual of that fit, so no pair ever corrects itself.
 The margin that turns the corrected max into a bound is kept apart and only described: for
 0..8 points added, how many pairs stay under and how much pessimism it costs. Which margin a
-criticality level deserves is the user's choice (an input of the admission controller), and the
-correction is not a margin, so the two are never stacked (agreed with the user, 2026-10-13).
+criticality level deserves is an input of the admission controller, and the correction is not a
+margin, so the two are never stacked.
 
 Errors are predicted - measured slowdown, in points: negative means under-predicted. The median is
 carried through only so that the written CSVs have models.py's columns; the goal is the p99.
 
-The validation set (new, 2026-10-13): the 30 pairs of stress-validation-new, on networks no model
+The validation set: the 30 pairs of stress-validation-new, on networks no model
 saw (the four in INT8, EfficientNet-B0, the ViT). Every member is frozen: its predictions come from
 stress.py smoothnew, temporal-model.py new-predict and counter-model.py new-predict, written before the
 pairs were measured; its correction is minus its mean error on all 12 development pairs (for the

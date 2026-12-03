@@ -59,7 +59,7 @@ GEOMS = {"8sm": dict(cal="saxpy-L", exp="exp13", dir="stress-sensitivity", suffi
          # (LAYOUT=target): the symmetric bandwidth-based model
          "8smt": dict(cal="saxpy-L", exp="exp13", dir="stress-sensitivity", suffix="-8smt",
                       rep="stress-reporter-target"),
-         # Block 2 (2026-10-11): ON/OFF SAXPY over 400 ms periods, and its uniform counterpart (32 MB
+         # Block 2: ON/OFF SAXPY over 400 ms periods, and its uniform counterpart (32 MB
          # units over ~3 ms periods), at matched mean bandwidth (exp23), read by the windowed reporter
          # on the target's SMs. The level is the stressor's mean GB/s, one axis for both, and level 0
          # is the target alone: with nothing resident in OFF, a vanishing duty is no co-runner at all.
@@ -67,7 +67,7 @@ GEOMS = {"8sm": dict(cal="saxpy-L", exp="exp13", dir="stress-sensitivity", suffi
                        rep="stress-reporter-onoff", gbs=True),
          "uniform": dict(cal="uniform-D", exp="exp23", dir="stress-onoff", suffix="-uniform",
                          rep="stress-reporter-onoff", gbs=True),
-         # The same two models in Daniel's 8 + 8 configuration: the networks read by the reporter on
+         # The same two models in the 8 + 8 configuration: the networks read by the reporter on
          # 8 SMs (networks-8sm) and the ground truth the 8 + 8 pairs (stress-validation-8, exp24).
          "onoff88": dict(cal="onoff-D", exp="exp23", dir="stress-onoff", suffix="-onoff88",
                          rep="stress-reporter-onoff", gbs=True, net="-8sm", pairs="exp24", zero="spin"),
@@ -81,7 +81,7 @@ GEOMS = {"8sm": dict(cal="saxpy-L", exp="exp13", dir="stress-sensitivity", suffi
          "smoothx88": dict(cal="smooth-D", exp="exp23", dir="stress-onoff", suffix="-smoothx88",
                            rep="stress-reporter-onoff", gbs=True, net="-8sm", pairs="exp24", zero="spin",
                            top="onoff-D100"),
-         # The validation set (2026-10-13): smooth88 on networks it never saw, the four in INT8,
+         # The validation set: smooth88 on networks it never saw, the four in INT8,
          # EfficientNet-B0 and the ViT. Ruler and every co-runner read in one new session
          # (stress-reporter-new), the new targets' curves and every alone row in stress-new (exp26),
          # the 30 pairs in stress-validation-new (exp27). The four FP16 targets keep their frozen

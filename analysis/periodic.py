@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""periodic.py - the networks released like cameras instead of back to back (the professor, 2026-11-10).
+"""periodic.py - the networks released like cameras instead of back to back.
 
     python3 analysis/periodic.py <family>         per configuration and load level: each network's p99 GPU
                                                   time, response and wait, the miss share, the energy and
@@ -32,7 +32,7 @@ Every job has a release, a start and an end on CLOCK_MONOTONIC and a GPU time on
 
 No job is ever dropped, so the deadline is applied here, at any value. Each network's budget is
 D = gamma x its p99 GPU time alone on the whole GPU, back to back (the alone runs of energy-tenants), the
-same at every level. The deadline is on the p99 GPU time (the professor, 2026-12-01: the work is about GPU
+same at every level. The deadline is on the p99 GPU time (the work is about GPU
 interference, and nothing here optimizes the CPU side). A level passes when, for every network, the median
 over the runs of the p99 GPU time is within D and the network keeps up: the median p99 wait stays below
 WAIT_MS, since a network falling behind grows a queue while its GPU time may still look fine. The p99
@@ -60,7 +60,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import geometry as G
 
-GAMMAS = (2, 3, 5)      # the budgets shown; the thesis's gamma is the user's and the professor's choice
+GAMMAS = (2, 3, 5)      # the budgets shown; which gamma applies is the deployment's choice
 WAIT_MS = 1.0           # a network keeps up at a level while its median p99 wait stays below this
 
 
@@ -118,7 +118,7 @@ def check(prefix):
 
 
 def clock_log(path):
-    """[(uptime_s, GPU Hz)] from a _power.log that records the clock (9 columns, since 2026-11-10)."""
+    """[(uptime_s, GPU Hz)] from a _power.log that records the clock (9 columns, the newer logs)."""
     out = []
     for line in open(path, errors="replace"):
         f = line.split()
@@ -252,8 +252,8 @@ def nets_of(cfg):
 
 
 def sizes_of(cfg):
-    """The SMs of each tenant of a static configuration: in its name, <network>@<SMs> (the split families of
-    2026-12-01), or else the layout SIZES gives its number of tenants."""
+    """The SMs of each tenant of a static configuration: in its name, <network>@<SMs> (the split
+    families), or else the layout SIZES gives its number of tenants."""
     ts = cfg.split("-")[0].split("+")
     return [int(t.split("@")[1]) for t in ts] if "@" in ts[0] else list(SIZES[len(ts)])
 
@@ -409,7 +409,7 @@ def table_models(nets, pairs, const, meas):
     measured = lambda config, i: meas[(key(config), config[i][0])] / nets[config[i]]["p99_ms"]
     show("measured slowdown back to back, no margin, 8+8",
          model_errors(nets, measured, "periodic-88", 8, ("sync", "stag"), light, False, 0.0))
-    # ELPG off (the reference from 2026-11-19), base back to back: 8 + 8 so far, the pairs and the mixed
+    # ELPG off (the reference), base back to back: 8 + 8 so far, the pairs and the mixed
     # workloads, whose rates (15-60 Hz) are all light.
     print("  ELPG off, up to %d Hz" % LIGHT)
     off = (("periodic-off-88", "sync"), ("periodic-off-88", "stag"), ("mixed-88", "periodic"), ("mixed-88", "b2b"))
@@ -442,9 +442,9 @@ def table_clock():
 
 # ------------------------------------------------------------------ the approximations of the truth
 #
-# The admission simulator judges what no run measured with bounds (the user's option C, 2026-11-21): one
+# The admission simulator judges what no run measured with bounds: one
 # rate, any phase -> the run with synchronized frames; two rates on partitions -> each network's mixed run,
-# periodic next to the other back to back. The professor (2026-12-01) asked to check them, and what an
+# periodic next to the other back to back. Here they are checked, and so is what an
 # admission does to a network already running. All on 8+8, static, ELPG off, against the runs the simulator
 # uses (periodic-off-88, mixed-88), measured in an earlier session.
 
@@ -673,7 +673,7 @@ def energy_model_tables(nets, const):
         print("  %-18s %-10s %-6s %4d %+6.1f %5.1f %5.1f %4d" % (*k, len(e), st.mean(e), st.mean(map(abs, e)),
                                                              max(map(abs, e)), sum(abs(x) > 5 for x in e)))
     # Over every level: the mean |e| and percentiles of |e| beside the signed mean, so that over- and
-    # under-predictions cannot cancel (the professor, 2026-12-01)
+    # under-predictions cannot cancel
     e = [x for v in groups.values() for x in v]
     a = np.abs(e)
     print("  all %d levels: mean %+.1f, mean |e| %.1f, |e| p50 %.1f p90 %.1f p95 %.1f max %.1f, over 5 %%: %d" % (

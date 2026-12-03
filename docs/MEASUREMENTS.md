@@ -389,7 +389,7 @@ the L2 kept warm between kernels (`--cache-control none`): `lts__t_bytes` (L2 tr
 L1 hit rates and the kernel durations. L2 MB per inference x the network's throughput gives its L2
 traffic in GB/s; L2 bytes x (1 - hit rate) should match the DRAM bytes per inference of the SoC
 counters, which checks the two instruments against each other. Output:
-`$DATA/profiles/ncu/nets-<net>.csv`. The first run (2026-10-07, in `profiles/ncu/nets/`) profiled
+`$DATA/profiles/ncu/nets-<net>.csv`. An earlier run (in `profiles/ncu/nets/`) profiled
 kernels inside the warm-up.
 
 ### Names: the geometries of `stress.py`, and code against thesis

@@ -9,24 +9,24 @@ engines.mk builds the INT8 engines with trtexec --int8 --fp16 --calib=<cache>, t
 flags as the FP16 ones plus INT8, so this script only produces the scales. TensorRT computes them
 while building an engine with a calibrator attached; that engine is thrown away. trtexec alone
 cannot calibrate: without a cache it uses placeholder scales, right for timing but not for the
-outputs, and the quantization work that follows needs real ones (agreed with the user, 2026-10-13).
+outputs, and the quantization work that follows needs real ones.
 
 Calibration data: 500 ImageNet validation images, the sorted files 1000-1499. The runner's fixed set
 is the first 32 sorted files, so no measured input is a calibration input. Each image goes through
 the runner's preprocessing (src/inputs.cpp, reproduced below): resize, centre crop, BGR to RGB,
 ImageNet mean and standard deviation, NCHW. RetinaNet, a COCO detector with a 480x640 input, gets
-the same ImageNet images through the same steps; detection accuracy is not measured in this work.
+the same ImageNet images through the same steps here; the second calibration below feeds it COCO.
 The calibrator is TensorRT's entropy calibrator (IInt8EntropyCalibrator2), the one trtexec and the
 TensorRT samples use for CNNs. TensorRT 10 deprecates implicit quantization in favour of Q/DQ nodes
 inserted by ModelOpt, which is not installed on the board: the calibrator is the path available here.
 
-The second calibration (2026-12-01, the accuracy protocol of the professor's quantization point): INT8
+The second calibration (the accuracy protocol): INT8
 must learn the ranges of the inputs the model really gets, from images that no accuracy number then uses.
 range01 feeds the same ImageNet images in the [0, 1] range, for Inception-v3 (a Qualcomm AI Hub export
 that normalizes itself: its metadata.json); coco <dir> feeds RetinaNet the first 500 sorted COCO val2017
 images (COCO_CALIB), letterboxed as measure/accuracy.py does. measure/accuracy.py never predicts on
-CALIB or COCO_CALIB. engines.mk int8v2 builds those two engines under new names: the -int8 engines of
-2026-10-13 stay, they are the ones Chapter 6 measured.
+CALIB or COCO_CALIB. engines.mk int8v2 builds those two engines under new names: the -int8 engines
+stay, they are the ones the timed runs used.
 
 check runs both engines on 200 other images (files 2000-2199) and prints the top-1 agreement of the
 first output (meaningful for the classifiers) and the cosine similarity of all outputs.

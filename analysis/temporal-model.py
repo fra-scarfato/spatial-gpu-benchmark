@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""temporal-model.py - the 8 + 8 stress model read over one target inference (Daniel, 2026-10-13).
+"""temporal-model.py - the 8 + 8 stress model read over one target inference.
 
     python3 analysis/temporal-model.py              predict (frozen first), then compare
     python3 analysis/temporal-model.py new-predict  the validation set: freeze the predictions
@@ -16,7 +16,7 @@ of the ruler, yet slow the targets differently. Here, per target T:
               windows hold the same number of accesses, so the plain mean is the latency a reporter
               with a window of one inference would read.
   coordinate  a statistic of the aggregated windows, per run, then the median over the five runs:
-              the median (Daniel's request), or the p99 (infwin88p: the inferences that meet the
+              the median, or the p99 (infwin88p: the inferences that meet the
               most stress, which is what the target's p99 is made of).
   ruler       the same aggregation and statistic on the stressor's reporter runs, giving R_T(L):
               smooth (spin as level 0, D025-D100, GB/s; curves smooth88) or Steady, the plain
@@ -36,7 +36,7 @@ The predictions are written before the pairs are read (stress-predictions-<ruler
 stress.py does; the comparison goes to stress-comparison-<ruler>{,d,p,pd}.csv for models.py, with
 <ruler> infwin88 (smooth) or steadywin88 (Steady).
 
-The validation set (2026-10-13, notes/p99-models.md): the Temporal model as frozen on the 12 pairs,
+The validation set: the Temporal model as frozen on the 12 pairs,
 smooth ruler, window p99, dispatch inside the curve (infwin88p), applied to the networks of
 stress.py's smoothnew geometry. Ruler and co-runners come from stress-reporter-new, curves and levels
 from stress.py predict smoothnew (run it first), the target's inference length from the alone row of

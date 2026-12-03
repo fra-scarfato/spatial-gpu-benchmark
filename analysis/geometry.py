@@ -39,7 +39,7 @@ network actually has:
      at its size.
 
 Two co-runners (8 + 4 + 4): the load is L_a + L_b (counter-model's aggregate), and three versions are
-frozen side by side (the user, 2026-10-28):
+frozen side by side:
   sum      the plain sum
   rho      the sum times rho(D_a, D_b), the two-SAXPY composition ratio (compose.py, p99 coordinate),
            read off the 4x4 table by each co-runner's DRAM GB/s alone on 4 SMs, bilinear, clamped to the
@@ -48,7 +48,7 @@ frozen side by side (the user, 2026-10-28):
 and the presence of two co-runners is g p_t, with g the growth from one spin to two on MobileNet
 (exp25 against exp19: +13.7 % against +8.6 % at the p99, g = 1.60), recomputed here from the data.
 
-The normalized model (the user, 2026-11-09) reads the target's sensitivity from its L2 GB/s per SM,
+The normalized model reads the target's sensitivity from its L2 GB/s per SM,
 scaled to the 8 SMs on which the coefficients were fitted:
 
     s - p_t = (b0 + b1 (8/n) L_t) L_c,    n = the target's SMs
@@ -58,7 +58,7 @@ tests it on splits never measured (2+14, 14+2, 6+6) in a new session: the inputs
 session's alone rows (stress-sizes-check, at 2, 6, 8 and 14 SMs) and check-predict freezes the
 predictions before any other row of the check exists. Generalization only: one co-runner, no f, no g.
 
-Every tenant is a victim (the user, 2026-10-28: admission checks each admitted network's p99, not only
+Every tenant is a target (admission checks each admitted network's p99, not only
 the newcomer's). The target is measured as always; each runner co-runner's per-inference rows are kept
 by sweep.sh as r<k>_co<i>.csv, cut to the target's timed window, and its p99 is set against its own
 network's alone row at its size. Its prediction is the same model with the roles swapped: its own p
@@ -436,7 +436,7 @@ def cmd_triple_predict():
 
 def cmd_triple_compare(current=False):
     """Score 8+4 and 8+4+4. By default the frozen predictions (the test as it was run); with current,
-    the predictions of the model as it is now, e.g. after the presence constant changed (2026-10-29):
+    the predictions of the model as it is now, e.g. after the presence constant changed:
     a re-scoring after the fact, written to its own file so the frozen record stays."""
     data = A.load(P.BENCH)
     if current:
@@ -564,7 +564,7 @@ def cmd_check_compare():
 # ------------------------------------------------------------------ power
 
 def power_log(path):
-    """[(uptime_s, gpu_soc_mW, cpu_cv_mW, sys5v_mW)] from a sweep _power.log. Since 2026-11-10 a line
+    """[(uptime_s, gpu_soc_mW, cpu_cv_mW, sys5v_mW)] from a sweep _power.log. A newer log's line
     also carries the GPU clock and temperature (nine columns, read by periodic.py clock_log)."""
     out = []
     for line in open(path, errors="replace"):
@@ -629,7 +629,7 @@ def cmd_power():
 
 # ------------------------------------------------------------------ energy at equal work
 #
-# The professor (2026-11-09): keep mean power, throughput and energy per inference apart, and compare
+# Keep mean power, throughput and energy per inference apart, and compare
 # networks running together with the same networks alone at equal work, the same number of inferences of
 # each network, by the total energy. From the 30 s runs this is computed: the pair side by side at its
 # measured power and rates until the faster has done its share, then the slower alone on its partition at
@@ -758,7 +758,7 @@ def cmd_energy():
 
 # ------------------------------------------------------------------ tenants
 #
-# The professor (2026-11-09): split the 16 SMs hierarchically, 16 -> 8+8 -> 8+4+4 -> 4+4+4+4, and find how
+# Split the 16 SMs hierarchically, 16 -> 8+8 -> 8+4+4 -> 4+4+4+4, and find how
 # far adding tenants pays in time and energy. energy-tenants: k of the development networks launched
 # together on the k-tenant layout (LAYOUT; in 8+4+4 the first network named is on 8 SMs), each doing the
 # same N inferences and keeping its partition until it is done, so running tenants are never resized;
@@ -767,7 +767,7 @@ def cmd_energy():
 # each network's p99 while all k are running, against its p99 alone on the whole GPU. The networks
 # finish at very different times (MobileNet does 10000 inferences in seconds, RetinaNet in minutes), so
 # the window in which all of them run can be short: the number of inferences behind each p99 is printed.
-# The professor (2026-11-10): the same sets on the shared GPU, with no static partition, under the MPS
+# The same sets on the shared GPU, with no static partition, under the MPS
 # daemon (energy-tenants-mpsdefault) and without it (energy-tenants-nomps); a triple is then one set, not
 # three layouts, and each set is also printed beside the static layouts of energy-tenants with the same
 # networks. Those ratios come from another session, each against its own alone runs.
@@ -886,12 +886,12 @@ def cmd_tenants():
                     rng([x[2] for x in v]), rng([x[3] for x in v])))
 
 
-# The professor (2026-11-10): the energy at lower GPU clocks. energy-clock repeats two pairs of the
+# The energy at lower GPU clocks. energy-clock repeats two pairs of the
 # tenants runs back to back at three locked clocks, on 8+8, under MPS default and without MPS, next to
 # each network alone on 16 SMs at the same clock: configurations <a>+<b>-<sharing>-f<MHz> and
 # <net>-alone16-f<MHz>. All of them run in one session, so every energy is set against 8+8 at the maximum
 # clock of that session: energies of different sessions differ by up to ~9 % (periodic-clock against
-# periodic-freq, 2026-11-18) and are not compared.
+# periodic-freq) and are not compared.
 CLOCKS = ("f1300", "f816", "f612")
 SHARINGS = (("static", "8+8"), ("mpsdefault", "MPS default"), ("nomps", "no MPS"),
             ("serial", "one after the other"))
@@ -935,7 +935,7 @@ def cmd_tenants_clock():
 
 # ------------------------------------------------------------------ energy model
 #
-# The professor (2026-11-10): start from the additive approximation, generalize it to three tenants, check
+# Start from the additive approximation, generalize it to three tenants, check
 # how well it predicts the powers already measured and, above all, whether it is good enough to pick the
 # allocation with the least energy despite its errors.
 #

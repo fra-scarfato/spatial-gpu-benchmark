@@ -153,8 +153,8 @@ def measured(data):
     return rows
 
 
-# The periodic families whose tenants have fixed sizes, measured with ELPG off (the reference from
-# 2026-11-19): a static layout puts the first-named network on the largest partition, as matrix.sh does,
+# The periodic families whose tenants have fixed sizes, measured with ELPG off, the reference:
+# a static layout puts the first-named network on the largest partition, as matrix.sh does,
 # or names the sizes (<network>@<SMs>, the split families: periodic.py sizes_of); MPS default and no MPS
 # give every tenant the whole GPU. With ELPG off a network alone is as fast with
 # periodic requests as back to back, so the families alone (measured with ELPG on) stay out, and so do

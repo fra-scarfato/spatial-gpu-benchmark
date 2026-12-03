@@ -152,7 +152,7 @@ mps_remove_partitions() {
     [ "$MPS_MODE" = static ] || return 0
     [ "${#PART_LIST[@]}" -gt 0 ] || return 0
     # A partition whose id starts with "/" cannot be removed: sm_partition rm answers "Failed to
-    # remove partition" whatever form the id takes (CUDA 13.2 MPS, board 1, 2026-11-09). The id is the
+    # remove partition" whatever form the id takes (CUDA 13.2 MPS). The id is the
     # base64 of the partition's chunk mask, so this hits a partition holding chunks 2-7, such as the
     # 14 SMs of 2+14 (mask 0xfe). Left in place, it would stop the next job from creating its own
     # partitions, so any failed removal stops the daemon and the next job starts a fresh one. The

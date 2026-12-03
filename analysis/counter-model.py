@@ -24,20 +24,19 @@ same linear form on the alone L2 and DRAM utilisations of both models).
 
 The coefficients are fitted on the 8 + 8 pairs (exp24), leaving one network out: in fold k the fit
 sees the 6 pairs without k, and predicts the 3 pairs with k as target. This is an exception to the
-stress model's rule that the pairs never enter the model, agreed with the user on 2026-10-13; the
-real test is new networks after freezing. The fit on all 12 pairs is the frozen model
-(counter-model-coeffs.csv).
+stress model's rule that the pairs never enter the model; the real test is new networks after
+freezing. The fit on all 12 pairs is the frozen model (counter-model-coeffs.csv).
 
 Several co-runners: aggregate() sums D and L and takes the combined hit rate from the sums, never as
-an average of rates. Presence is not summed: two co-runners cost less than twice one (fact 1 in
-notes/p99-models.md). The checks print the measured traffic of two networks together against the sum
+an average of rates. Presence is not summed: two co-runners cost less than twice one (geometry.py's
+g). The checks print the measured traffic of two networks together against the sum
 of their alone runs, which the sum cannot see.
 
 ponytail: L2 bytes per inference come from ncu on a green context while the pairs are MPS static;
 D and the inference rate are MPS static (soc-mps). The checks print, per network, the MPS static
 profile against the green-context one it replaced (soc-budget).
 
-The validation set (2026-10-13, notes/p99-models.md): the coefficients frozen on the 12 pairs
+The validation set: the coefficients frozen on the 12 pairs
 (counter-model-coeffs.csv) applied to the networks of stress.py's smoothnew geometry. The new
 networks are profiled exactly as the four: D from profile.sh soc-mps, L and h from ncu.sh nets-new,
 kernels per inference from profile.sh kernels-new (kernels over inferences, which gives 55, 76, 101
@@ -65,13 +64,11 @@ ENG_NEW = {"mobilenetint8": ("mobilenetv2-12-int8", 55), "resnetint8": ("resnet5
            "inceptionint8": ("inception_v3-int8", 101), "retinanetint8": ("retinanet-9-int8", 167),
            "efficientnet": ("efficientnet_b0", 139), "vit": ("vit-base-patch16-224", 92)}
 # The p99 cost per kernel boundary beside the 100 us spin (exp19 spin-K100, mean of the four), the
-# same spin as every dispatch check and as g. Until 2026-10-29 it was 0.87, the median beside the
-# 27 ms spin: a calibration on one probe checked on another (notes/p99-models.md). temporal-model.py
-# keeps its own copy of this constant.
+# same spin as every dispatch check and as g, so that the calibration and its checks share one probe.
+# temporal-model.py keeps its own copy of this constant.
 PRESENCE_US = 1.05
 # D and the inference rate behind L come from each network alone in an 8-SM MPS static partition
-# (profile.sh soc-mps), the configuration of the pairs (the user, 2026-10-16; until then the green
-# context of soc-budget, "soc-greenctx-%s-50"). The ncu L2 bytes stay a green-context profile: ncu
+# (profile.sh soc-mps), the configuration of the pairs. The ncu L2 bytes stay a green-context profile: ncu
 # replays one kernel per MPS client (Nsight Compute profiling guide, "Multi-Process Service"), and
 # bytes per inference are a property of the kernels, not of the partition (MEASUREMENTS.md).
 DRAM_ARM = "soc-mps-%s-50"

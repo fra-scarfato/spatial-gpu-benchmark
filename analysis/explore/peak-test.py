@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""peak-test.py - the peak-length test (2026-10-12): SAXPY at duty 10 %, ON parts of 0.01-3 ms.
+"""peak-test.py - the peak-length test: SAXPY at duty 10 %, ON parts of 0.01-3 ms.
 
     python3 analysis/explore/peak-test.py
 

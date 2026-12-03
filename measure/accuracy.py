@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """accuracy.py - the predictions of a network variant (an FP32, FP16 or INT8 engine) on its validation set,
-for analysis/accuracy.py to score: Top-1 and Top-5 for the classifiers, mAP for RetinaNet (the professor,
-2026-12-01: the inference accuracy of every variant, against the FP32 reference, not per partition).
+for analysis/accuracy.py to score: Top-1 and Top-5 for the classifiers, mAP for RetinaNet (the
+inference accuracy of every variant, against the FP32 reference, not per partition).
 
     python3 measure/accuracy.py classify <engine> <network> <out.csv> [N]   the first N evaluation images of
                                                                            the ImageNet validation set (all
@@ -17,8 +17,7 @@ for analysis/accuracy.py to score: Top-1 and Top-5 for the classifiers, mAP for 
 
 The images that calibrate INT8 (int8-calib.py CALIB: the sorted ImageNet validation files 1000-1499;
 COCO_CALIB: the first 500 sorted COCO val2017 files) are never predicted: every variant of a network is
-scored on the same images, and none of them taught INT8 its ranges (the protocol the user approved,
-2026-12-01).
+scored on the same images, and none of them taught INT8 its ranges.
 
 The engines run through int8-calib.py's Engine (TensorRT through libcudart: no pycuda on the board), one
 image at a time, batch 1. The GPU is used: never while a queue runs.

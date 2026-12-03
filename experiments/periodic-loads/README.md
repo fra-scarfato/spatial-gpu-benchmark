@@ -98,7 +98,7 @@ sudo jetson_clocks
 python3 analysis/periodic.py periodic-off-clock
 python3 analysis/periodic.py tables
 
-# 11. With ELPG off (the professor, 2026-12-01; about 24 h): Dynamic on the splits it selects, every pair on
+# 11. With ELPG off (about 24 h): Dynamic on the splits it selects, every pair on
 #     14+2 in both placements and Inception with MobileNet on 6+6, one network periodic at 15, 30 or 60 Hz
 #     next to the other back to back (about 10 h), and seven synchronized ladders on 14+2, 12+4 and 10+6
 #     (about 5 h); then the approximations of the periodic truth on 8+8: the phase of the second network
@@ -116,7 +116,7 @@ done
 python3 analysis/catalog.py
 python3 analysis/periodic.py tables
 
-# 12. The Energy Saving profile at 816 MHz, ELPG off (the professor, 2026-12-01; about 12 h, one session): the
+# 12. The Energy Saving profile at 816 MHz, ELPG off (about 12 h, one session): the
 #     alone anchors at the maximum clock first, then at 816 MHz each network alone on every size, the pairs
 #     on 8+8 back to back, the idle power, the pairs with synchronized frames and the mixed pairs
 GPU_FREQ=1300500000 POWER=1 RUN_TIMEOUT=900 ./measure/sweep.sh --exp clock-alone --only "^clock-alone_.*-f1300$" \
