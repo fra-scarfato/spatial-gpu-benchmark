@@ -1102,7 +1102,7 @@ done
 # Dynamic on the splits it selects (14+2 first, where the L2 model under-predicts the 14-SM tenant, then
 # 6+10, 4+12 and 6+6; a few workloads and rates, the configurations the controller selects and those near
 # the admission threshold). The units come from the admission-controller simulator (commit
-# 214bdbb, main.py periodic: the runs that settle the most of Dynamic's unknown decisions per board minute,
+# 7aec1e5, main.py periodic: the runs that settle the most of Dynamic's unknown decisions per board minute,
 # distinct networks, 12 h), made regular: every pair on 14+2 in both placements, each network periodic next
 # to the other back to back, and Inception with MobileNet on 6+6; three synchronized ladders it picked; and two
 # ladders each on 6+10 and 4+12, near the threshold, for the model check. Static, ELPG

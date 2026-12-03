@@ -58,4 +58,4 @@ and written in `analysis/counter-model.py` (`PRESENCE_US`, `ENG`).
   probe configuration is five runs of 30 s, about 3.5 minutes.
 
 Earlier stressors and checks of the setup that did not enter the thesis, and every script as it
-was first run, are in the git history (commit `2d2a202`).
+was first run, are in the git history (commit `ce1dad6`).

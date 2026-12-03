@@ -96,7 +96,7 @@ __device__ __forceinline__ void waitNs(unsigned long long ns) {
 // lines (a power of two, so the map is a bijection), at the same lane. A warp still touches one
 // whole line; consecutive lines land far apart.
 // The Steady path (--level, no period, no scramble): exactly the kernel of the first stress campaign
-// (commit e0e5630), kept apart from saxpyThrottled below. Folding the time-based and scrambled modes
+// (commit dc8c4b7), kept apart from saxpyThrottled below. Folding the time-based and scrambled modes
 // into one kernel added a counter, a clock check and an index remap to every element, which made the
 // full-speed unit 3.6 % slower (5.87 -> 6.09 ms on 8 SMs); a Steady level is a fraction
 // of that full speed, so every level then pressed less on memory than the calibrated one.
