@@ -21,7 +21,8 @@
 # Does not need root. Results go to $MPS_BLOCK_OUT (default $DATA/bench/<family>).
 set -u
 
-DATA="${DATA:-/home/fscarfato/data}"
+# $DATA, else ~/data of the user (under sudo, the invoking one)
+DATA="${DATA:-$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)/data}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 FAMILY="${MPS_BLOCK_FAMILY:-interference-additivity-mps}"

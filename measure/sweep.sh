@@ -68,8 +68,9 @@ ROOT="$(cd "$HERE/.." && pwd)"                          # .../runner, the reposi
 # image set, the labels and the results live on the NVMe, which is a separate mount:
 # the root filesystem is small and shared, and it once filled up under a campaign's
 # worth of CSVs. Everything below is built by appending to this root, so DATA
-# repoints the whole chain.
-DATA="${DATA:-/home/fscarfato/data}"
+# repoints the whole chain. Unset, it is ~/data of the user running the sweep (under sudo, of the user
+# who invoked it).
+DATA="${DATA:-$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)/data}"
 
 if [ ! -d "$DATA" ]; then
     echo "sweep.sh: data root not found: $DATA" >&2

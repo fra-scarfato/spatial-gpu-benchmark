@@ -4,7 +4,9 @@
 import csv, glob, statistics as st
 import os
 import numpy as np
-os.chdir(os.path.join(os.environ.get("DATA", "/home/fscarfato/data"), "bench"))
+# $DATA, else ~/data of the user (under sudo, the invoking one)
+DATA = os.environ.get("DATA", os.path.expanduser("~%s/data" % os.environ.get("SUDO_USER", "")))
+os.chdir(os.path.join(DATA, "bench"))
 
 REP = "stress-reporter-onoff"
 AGG = "aggregate"

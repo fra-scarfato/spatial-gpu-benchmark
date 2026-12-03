@@ -28,7 +28,8 @@
 
 TRTEXEC ?= /usr/src/tensorrt/bin/trtexec
 # The graphs and the engines are data, so they are on the NVMe with the rest of it.
-DATA     ?= /home/fscarfato/data
+# $DATA, else ~/data of the user (under sudo, the invoking one)
+DATA     ?= $(shell getent passwd $${SUDO_USER:-$$(id -un)} | cut -d: -f6)/data
 MODELS   ?= $(DATA)/models
 AUX_STREAMS_PROBE ?= probes/aux-streams-probe
 FP16     = --fp16

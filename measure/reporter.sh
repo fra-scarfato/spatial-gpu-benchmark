@@ -32,7 +32,8 @@
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DATA="${DATA:-/home/fscarfato/data}"
+# $DATA, else ~/data of the user (under sudo, the invoking one)
+DATA="${DATA:-$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)/data}"
 LAYOUT="${LAYOUT:-chunk}"             # chunk: the reporter on one 2-SM chunk after the co-runners;
                                      # target: on the target's 8 SMs, created first
 case "$LAYOUT" in

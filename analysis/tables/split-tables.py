@@ -19,7 +19,9 @@ import sys
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     src = args[0] if args else "-"
-    out_dir = "/home/fscarfato/data/bench/aggregate/tables"
+    # $DATA, else ~/data of the user (under sudo, the invoking one)
+    data = os.environ.get("DATA", os.path.expanduser("~%s/data" % os.environ.get("SUDO_USER", "")))
+    out_dir = os.path.join(data, "bench", "aggregate", "tables")
     for i, a in enumerate(sys.argv):
         if a == "--out" and i + 1 < len(sys.argv):
             out_dir = sys.argv[i + 1]

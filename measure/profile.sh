@@ -27,7 +27,8 @@
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DATA="${DATA:-/home/fscarfato/data}"
+# $DATA, else ~/data of the user (under sudo, the invoking one)
+DATA="${DATA:-$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)/data}"
 NSYS="${NSYS:-/usr/local/bin/nsys}"
 WAIT_MIN="${WAIT_MIN:-0}"
 DS="$DATA/dataset/imagenet-1k"

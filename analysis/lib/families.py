@@ -15,7 +15,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 SWEEP = ROOT / "measure" / "sweep.sh"
-DEFAULT_DATA = "/home/fscarfato/data"
+# The data root when DATA is unset: ~/data of the user running this (under sudo, of the user who
+# invoked it, so that root steps find the same tree).
+DEFAULT_DATA = os.path.expanduser("~%s/data" % os.environ.get("SUDO_USER", ""))
 
 GROUP_VARS = {"section": "SECTION_FAMILIES", "appendix": "APPENDIX_FAMILIES",
               "mem": "MEM_FAMILIES", "all": "ALL_FAMILIES"}

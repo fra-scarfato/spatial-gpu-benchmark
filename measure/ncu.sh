@@ -27,7 +27,8 @@
 set -u
 
 NCU=${NCU:-/usr/local/cuda/bin/ncu}
-DATA=${DATA:-/home/fscarfato/data}
+# $DATA, else ~/data of the user (under sudo, the invoking one)
+DATA="${DATA:-$(getent passwd "${SUDO_USER:-$(id -un)}" | cut -d: -f6)/data}"
 MODEL=${MODEL:-$DATA/models/mobilenetv2-12/engine/mobilenetv2-12.engine}
 OUT=${OUT:-$DATA/profiles/ncu}
 MODE=${1:-}

@@ -42,7 +42,8 @@ import cv2
 import numpy as np
 import tensorrt as trt
 
-DATA = os.environ.get("DATA", "/home/fscarfato/data")
+# $DATA, else ~/data of the user (under sudo, the invoking one)
+DATA = os.environ.get("DATA", os.path.expanduser("~%s/data" % os.environ.get("SUDO_USER", "")))
 DS = os.path.join(DATA, "dataset", "imagenet-1k")
 CALIB = slice(1000, 1500)        # of the sorted ImageNet validation files
 COCO_CALIB = slice(0, 500)       # of the sorted COCO val2017 files

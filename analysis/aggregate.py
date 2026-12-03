@@ -53,8 +53,9 @@ import sys
 
 # Where the data lives. Not on the root filesystem, which is small and shared,
 # and not in this repository, which is code: the engines, the image set, the
-# labels and the results are on the NVMe. Override with the DATA variable.
-DATA_ROOT = os.environ.get("DATA", "/home/fscarfato/data")
+# labels and the results are on the NVMe. Override with the DATA variable; unset, it is
+# ~/data of the user running this (under sudo, of the user who invoked it).
+DATA_ROOT = os.environ.get("DATA", os.path.expanduser("~%s/data" % os.environ.get("SUDO_USER", "")))
 # The frozen files: predictions written before their pairs were read, with the calibrations, curves and
 # readings written with them. Written only by a predict step, read by everything else, hashed in
 # analysis/frozen.sha256 (make check). Everything in bench/aggregate can be regenerated; nothing here can.
